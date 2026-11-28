@@ -1,0 +1,42 @@
+# Fuel Log: app + its own Postgres database.
+# Start:   docker compose up -d --build
+# Logs:    docker compose logs -f app
+# Update:  docker compose up -d --build   (after changing code)
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fuellog
+      POSTGRES_DB: fuellog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # your data survives restarts/rebuilds
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fuellog -d fuellog"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # No ports published: only the app can reach the database.
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://fuellog:${POSTGRES_PASSWORD}@db:5432/fuellog
+      DATABASE_SSL: "false"
+      APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in .env}
+      MCP_SECRET: ${MCP_SECRET:?Set MCP_SECRET in .env}
+      USDA_API_KEY: ${USDA_API_KEY:-DEMO_KEY}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Los_Angeles}
+    ports:
+      # Default: only reachable from the mini PC itself (reverse proxy on the same machine).
+      # If your reverse proxy runs on a different machine, set APP_BIND=0.0.0.0 in .env.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
+
+volumes:
+  pgdata:

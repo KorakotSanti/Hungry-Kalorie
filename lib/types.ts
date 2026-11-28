@@ -1,0 +1,63 @@
+// Shared types + small helpers (safe to import in the browser too).
+
+export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
+export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
+
+export type Macros = { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+
+export type FoodInput = Macros & {
+  name: string;
+  brand?: string | null;
+  barcode?: string | null;
+  serving_desc: string;
+  fiber_g?: number | null;
+  sugar_g?: number | null;
+  sodium_mg?: number | null;
+  source: "usda" | "label" | "manual";
+  source_ref?: string | null;
+};
+
+export type Food = FoodInput & { id: number; created_at: string; updated_at: string };
+
+export type Ingredient = { item: string; amount?: string };
+
+export type RecipeInput = Macros & {
+  name: string;
+  servings: number;
+  ingredients: Ingredient[];
+  instructions?: string | null;
+  source_url?: string | null;
+  notes?: string | null;
+  fiber_g?: number | null;
+};
+
+export type Recipe = RecipeInput & { id: number; created_at: string };
+
+export type LogEntry = Macros & {
+  id: number;
+  day: string;
+  meal: Meal;
+  food_id: number | null;
+  recipe_id: number | null;
+  name: string;
+  servings: number;
+  created_at: string;
+};
+
+export type Targets = Macros;
+export const DEFAULT_TARGETS: Targets = { calories: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 };
+
+// "0 12345 67890 5" and "0012345678905" are the same product (UPC-A vs EAN-13 vs GTIN-14).
+export function normalizeBarcode(code: string): string {
+  return String(code).replace(/\D/g, "").replace(/^0+/, "");
+}
+
+export function round(n: number, places = 1): number {
+  const f = 10 ** places;
+  return Math.round((Number(n) || 0) * f) / f;
+}
+
+export function todayIn(tz = "America/Los_Angeles", d = new Date()): string {
+  // en-CA formats as YYYY-MM-DD
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}

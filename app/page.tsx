@@ -1,0 +1,118 @@
+"use client";
+// TODAY: what you've eaten vs. your targets.
+import { use, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { api, fmt, localToday, shiftDay } from "@/lib/api";
+import { MEALS, type LogEntry, type Macros } from "@/lib/types";
+import { MacroLine } from "@/components/Nutrition";
+
+type Day = { day: string; entries: LogEntry[]; totals: Macros; targets: Macros; remaining: Macros };
+
+function Ring({ value, target }: { value: number; target: number }) {
+  const r = 52, c = 2 * Math.PI * r;
+  const pct = target > 0 ? Math.min(value / target, 1) : 0;
+  const over = value > target;
+  return (
+    <div className="ring">
+      <svg width="120" height="120" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r={r} stroke="var(--line)" strokeWidth="10" fill="none" />
+        <circle cx="60" cy="60" r={r} stroke={over ? "var(--warn)" : "var(--accent)"} strokeWidth="10" fill="none"
+          strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
+      </svg>
+      <div className="center">
+        <div className="big">{fmt(Math.abs(target - value))}</div>
+        <div className="muted small">{over ? "kcal over" : "kcal left"}</div>
+      </div>
+    </div>
+  );
+}
+
+function Bar({ label, v, t, color }: { label: string; v: number; t: number; color: string }) {
+  return (
+    <div className="macro">
+      <div className="row between"><span>{label}</span><span className="muted">{fmt(v)} / {fmt(t)} g</span></div>
+      <div className="bar"><div style={{ width: `${Math.min(100, t ? (v / t) * 100 : 0)}%`, background: color }} /></div>
+    </div>
+  );
+}
+
+function label(day: string) {
+  const t = localToday();
+  if (day === t) return "Today";
+  if (day === shiftDay(t, -1)) return "Yesterday";
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
+export default function Today({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+  const sp = use(searchParams);
+  const [day, setDay] = useState(sp.date || localToday());
+  const [data, setData] = useState<Day | null>(null);
+  const [err, setErr] = useState("");
+
+  const load = useCallback(() => {
+    api<Day>(`/api/day?date=${day}`).then(setData).catch((e) => setErr(e.message));
+  }, [day]);
+  useEffect(load, [load]);
+
+  async function remove(e: LogEntry) {
+    if (!confirm(`Remove ${e.name}?`)) return;
+    await api(`/api/log/${e.id}`, { method: "DELETE" });
+    load();
+  }
+
+  return (
+    <>
+      <div className="daynav">
+        <button aria-label="Previous day" onClick={() => setDay(shiftDay(day, -1))}>‹</button>
+        <h1 style={{ margin: 0 }}>{label(day)}</h1>
+        <button aria-label="Next day" onClick={() => setDay(shiftDay(day, 1))}>›</button>
+      </div>
+
+      {err && <div className="error">{err}</div>}
+      {data && (
+        <>
+          <div className="card ring-wrap">
+            <Ring value={data.totals.calories} target={data.targets.calories} />
+            <div className="grow">
+              <div className="muted small" style={{ marginBottom: 8 }}>
+                {fmt(data.totals.calories)} eaten · {fmt(data.targets.calories)} goal
+              </div>
+              <Bar label="Protein" v={data.totals.protein_g} t={data.targets.protein_g} color="var(--protein)" />
+              <Bar label="Carbs" v={data.totals.carbs_g} t={data.targets.carbs_g} color="var(--carbs)" />
+              <Bar label="Fat" v={data.totals.fat_g} t={data.targets.fat_g} color="var(--fat)" />
+            </div>
+          </div>
+
+          {MEALS.map((meal) => {
+            const items = data.entries.filter((e) => e.meal === meal);
+            const kcal = items.reduce((s, e) => s + e.calories, 0);
+            return (
+              <section key={meal}>
+                <h2 className="row between">
+                  <span>{meal}{items.length ? ` · ${fmt(kcal)} kcal` : ""}</span>
+                  <Link href={`/add?meal=${meal}&date=${day}`} style={{ textTransform: "none", letterSpacing: 0 }}>+ Add</Link>
+                </h2>
+                {items.length > 0 && (
+                  <div className="list">
+                    {items.map((e) => (
+                      <div className="item" key={e.id}>
+                        <div className="grow">
+                          <div className="ellipsis">{e.name}</div>
+                          <MacroLine m={e} />
+                          {e.servings !== 1 && <span className="muted small"> · ×{fmt(e.servings, 2)}</span>}
+                        </div>
+                        <span className="kcal">{fmt(e.calories)}</span>
+                        <button className="icon-btn" aria-label="Remove" onClick={() => remove(e)}>✕</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </>
+      )}
+    </>
+  );
+}

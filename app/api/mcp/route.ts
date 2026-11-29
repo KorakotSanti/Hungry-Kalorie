@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const mcp = createMcpHandler((server) => registerTools(server), {
-  serverInfo: { name: "fuel-log", version: "1.0.0" },
+  serverInfo: { name: "hungry-kalorie", version: "1.0.0" },
   instructions: INSTRUCTIONS,
 } as any);
 

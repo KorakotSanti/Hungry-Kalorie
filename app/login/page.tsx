@@ -12,7 +12,7 @@ export default function Login() {
   }
   return (
     <form className="stack" onSubmit={submit} style={{ marginTop: "20vh" }}>
-      <h1>Fuel Log</h1>
+      <h1>Hungry Kalorie</h1>
       <input type="password" autoFocus placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
       {err && <div className="error">{err}</div>}
       <button className="btn-block">Open</button>

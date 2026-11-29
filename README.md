@@ -1,10 +1,10 @@
-# Fuel Log
+# Hungry Kalorie
 
 Your personal calorie and macro tracker. It's a phone web app, plus an MCP server so Claude can save foods and recipes into it.
 
 ```
             ┌──────────── your phone ────────────┐
-            │  Fuel Log app        Claude app    │
+            │  Hungry Kalorie app  Claude app    │
             └─────┬───────────────────┬──────────┘
         /api/* routes           /api/mcp (MCP tools)
                   └──────┬────────────┘
@@ -22,15 +22,15 @@ Your personal calorie and macro tracker. It's a phone web app, plus an MCP serve
 You need Docker with the Compose plugin on the mini PC (`docker compose version` should work), a domain with your reverse proxy, and HTTPS on it.
 
 ```
-phone / Claude ──HTTPS──▶ your reverse proxy (fuel.yourdomain.com) ──▶ mini PC :3000 ──▶ app ──▶ Postgres (container)
+phone / Claude ──HTTPS──▶ your reverse proxy (kalorie.yourdomain.com) ──▶ mini PC :3000 ──▶ app ──▶ Postgres (container)
 ```
 
 ### 1. Copy the project to the mini PC
-Unzip it anywhere, for example `~/fuel-log`. (Using a private GitHub repo + `git pull` makes updates easier later.)
+Unzip it anywhere, for example `~/hungry-kalorie`. (Using a private GitHub repo + `git pull` makes updates easier later.)
 
 ### 2. Create your `.env`
 ```bash
-cd ~/fuel-log
+cd ~/hungry-kalorie
 cp .env.example .env
 nano .env
 ```
@@ -50,11 +50,11 @@ Check it locally: `curl -I http://localhost:3000` should answer `307` (a redirec
 Tables are created automatically on first use. Both containers restart on their own after a reboot.
 
 ### 4. Point your reverse proxy at it
-Create a subdomain, e.g. `fuel.yourdomain.com`, proxying to `http://<mini-pc-ip>:3000` (or `http://localhost:3000` on the same box).
+Create a subdomain, e.g. `kalorie.yourdomain.com`, proxying to `http://<mini-pc-ip>:3000` (or `http://localhost:3000` on the same box).
 
 - **Caddy:**
   ```
-  fuel.yourdomain.com {
+  kalorie.yourdomain.com {
       reverse_proxy localhost:3000
   }
   ```
@@ -67,17 +67,17 @@ Requirements for Claude's connector:
 - The phone camera also only works over HTTPS.
 
 ### 5. Put it on your phone
-Open `https://fuel.yourdomain.com` in Safari (iPhone) or Chrome (Android), log in, and **Add to Home Screen**. Set your targets in **Settings**.
+Open `https://kalorie.yourdomain.com` in Safari (iPhone) or Chrome (Android), log in, and **Add to Home Screen**. Set your targets in **Settings**.
 
 ### 6. Connect Claude
 1. On claude.ai (web or desktop): **Settings → Connectors → Add custom connector**.
-2. Name: `Fuel Log`. URL: `https://fuel.yourdomain.com/api/mcp`
+2. Name: `Hungry Kalorie`. URL: `https://kalorie.yourdomain.com/api/mcp`
 3. Under **Request headers**, add the header `Authorization` with the value `Bearer YOUR_MCP_SECRET` (the word Bearer, a space, then the secret from `.env`).
 4. Save. It works in the Claude phone app too. Make sure the connector is on in your chat.
 
 Things to try in Claude:
-- *(photo of a nutrition label)* "Save this to Fuel Log."
-- "Find me a high-protein chicken dinner under 600 calories and save it to Fuel Log."
+- *(photo of a nutrition label)* "Save this to Hungry Kalorie."
+- "Find me a high-protein chicken dinner under 600 calories and save it to Hungry Kalorie."
 - "Here's a TikTok recipe: [paste the caption or link]. Work out the macros per serving and save it."
 - "Log 2 eggs and a slice of toast for breakfast."
 - "How much protein do I have left today?"
@@ -89,9 +89,9 @@ Things to try in Claude:
 | Restart | `docker compose restart app` |
 | Apply code changes | `docker compose up -d --build` |
 | Stop everything | `docker compose down` (your data is kept) |
-| Back up now | `./scripts/backup.sh` → `backups/fuellog-DATE.sql.gz` |
-| Daily backups | `crontab -e`, then add `15 3 * * * cd /home/YOU/fuel-log && ./scripts/backup.sh >> backups/backup.log 2>&1` |
-| Restore a backup | `gunzip -c backups/FILE.sql.gz \| docker compose exec -T db psql -U fuellog fuellog` (into an empty database) |
+| Back up now | `./scripts/backup.sh` → `backups/hungrykalorie-DATE.sql.gz` |
+| Daily backups | `crontab -e`, then add `15 3 * * * cd /home/YOU/hungry-kalorie && ./scripts/backup.sh >> backups/backup.log 2>&1` |
+| Restore a backup | `gunzip -c backups/FILE.sql.gz \| docker compose exec -T db psql -U hungrykalorie hungrykalorie` (into an empty database) |
 
 ⚠️ `docker compose down -v` **deletes your database**. Never add `-v` unless you mean it.
 

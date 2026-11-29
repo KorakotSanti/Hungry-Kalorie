@@ -136,9 +136,9 @@ export default function Scan() {
           <div className="card stack">
             <div style={{ fontWeight: 700 }}>Let Claude read the label</div>
             <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
-              <li>Open the Claude app (Fuel Log connector turned on).</li>
+              <li>Open the Claude app (Hungry Kalorie connector turned on).</li>
               <li>Take a photo of the <b>Nutrition Facts</b> panel. Include the barcode if you can.</li>
-              <li>Say: <i>“Save this to Fuel Log.”</i></li>
+              <li>Say: <i>“Save this to Hungry Kalorie.”</i></li>
             </ol>
             <div className="muted small">Next time you scan it, it will be in your library.</div>
           </div>

@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 // Lets you "Add to Home Screen" so it opens full-screen like a normal app.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Fuel Log",
-    short_name: "Fuel Log",
+    name: "Hungry Kalorie",
+    short_name: "Hungry Kalorie",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f4ef",

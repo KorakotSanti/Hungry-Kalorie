@@ -35,7 +35,7 @@ export default function Foods() {
         <>
           <h2>Needs label · {pending.length}</h2>
           <div className="notice small" style={{ marginBottom: 8 }}>
-            Send Claude a photo of each label and say “Save this to Fuel Log.” Or type it in yourself.
+            Send Claude a photo of each label and say “Save this to Hungry Kalorie.” Or type it in yourself.
           </div>
           <div className="list">
             {pending.map((p) => (

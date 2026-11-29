@@ -14,7 +14,7 @@ const meal = z.enum(["breakfast", "lunch", "dinner", "snack"]);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD. Omit for today.");
 const n = (d: string) => z.number().min(0).describe(d);
 
-export const INSTRUCTIONS = `Fuel Log is the user's personal calorie and macro tracker.
+export const INSTRUCTIONS = `Hungry Kalorie is the user's personal calorie and macro tracker.
 - Nutrition values in this app are always PER SERVING, exactly as a Nutrition Facts label shows.
 - When the user sends a photo of a Nutrition Facts label: read it carefully, call get_pending_barcodes to see which barcode they just scanned (usually the most recent), then call save_food with that barcode. Read the barcode digits from the photo if they're visible. Report back what you saved so the user can double-check.
 - Never guess label values you can't read; ask instead.

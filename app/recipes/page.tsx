@@ -21,8 +21,8 @@ export default function Recipes() {
       {list && list.length === 0 && !q && (
         <div className="card stack">
           <div style={{ fontWeight: 700 }}>No recipes yet</div>
-          <div className="small">In the Claude app (with the Fuel Log connector on), try:</div>
-          <div className="small muted">“Find me a high-protein chicken dinner under 600 calories and save it to Fuel Log.”</div>
+          <div className="small">In the Claude app (with the Hungry Kalorie connector on), try:</div>
+          <div className="small muted">“Find me a high-protein chicken dinner under 600 calories and save it to Hungry Kalorie.”</div>
           <div className="small muted">“Here's a TikTok recipe I liked: [paste link or caption]. Work out the macros and save it.”</div>
         </div>
       )}

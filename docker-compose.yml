@@ -1,4 +1,4 @@
-# Fuel Log: app + its own Postgres database.
+# Hungry Kalorie: app + its own Postgres database.
 # Start:   docker compose up -d --build
 # Logs:    docker compose logs -f app
 # Update:  docker compose up -d --build   (after changing code)
@@ -8,13 +8,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: fuellog
-      POSTGRES_DB: fuellog
+      POSTGRES_USER: hungrykalorie
+      POSTGRES_DB: hungrykalorie
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data   # your data survives restarts/rebuilds
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fuellog -d fuellog"]
+      test: ["CMD-SHELL", "pg_isready -U hungrykalorie -d hungrykalorie"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -27,7 +27,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://fuellog:${POSTGRES_PASSWORD}@db:5432/fuellog
+      DATABASE_URL: postgres://hungrykalorie:${POSTGRES_PASSWORD}@db:5432/hungrykalorie
       DATABASE_SSL: "false"
       APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in .env}
       MCP_SECRET: ${MCP_SECRET:?Set MCP_SECRET in .env}

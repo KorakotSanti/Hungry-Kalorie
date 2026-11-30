@@ -33,10 +33,18 @@ services:
       MCP_SECRET: ${MCP_SECRET:?Set MCP_SECRET in .env}
       USDA_API_KEY: ${USDA_API_KEY:-DEMO_KEY}
       APP_TIMEZONE: ${APP_TIMEZONE:-America/Los_Angeles}
+    networks:
+      default:            # talks to the database
+      caddy:              # Caddy (in another compose stack) reaches the app here
+        aliases: [hungry-kalorie]   # Caddyfile: reverse_proxy hungry-kalorie:3000
     ports:
-      # Default: only reachable from the mini PC itself (reverse proxy on the same machine).
-      # If your reverse proxy runs on a different machine, set APP_BIND=0.0.0.0 in .env.
+      # Only for testing on the mini PC itself (http://localhost:3000).
+      # Public traffic goes through Caddy over the shared "caddy" network.
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
 
 volumes:
   pgdata:
+
+networks:
+  caddy:
+    external: true   # create once on the mini PC: docker network create caddy

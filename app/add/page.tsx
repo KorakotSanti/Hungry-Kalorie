@@ -4,9 +4,10 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, fmt } from "@/lib/api";
-import type { Food, FoodInput, Meal, Recipe } from "@/lib/types";
-import LogSheet, { type Loggable } from "@/components/LogSheet";
+import type { Food, Meal, Recipe } from "@/lib/types";
+import LogSheet, { recipeLoggable, type Loggable } from "@/components/LogSheet";
 import { MacroLine } from "@/components/Nutrition";
+import UsdaSearch from "@/components/UsdaSearch";
 
 export default function Add({ searchParams }: { searchParams: Promise<{ meal?: Meal; date?: string }> }) {
   const { meal, date } = use(searchParams);
@@ -14,26 +15,16 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
   const [q, setQ] = useState("");
   const [foods, setFoods] = useState<Food[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [usda, setUsda] = useState<FoodInput[] | null>(null);
-  const [usdaBusy, setUsdaBusy] = useState(false);
   const [pick, setPick] = useState<Loggable | null>(null);
   const [quick, setQuick] = useState(false);
 
   useEffect(() => {
-    setUsda(null);
     const t = setTimeout(() => {
       api<Food[]>(`/api/foods?q=${encodeURIComponent(q)}`).then(setFoods).catch(() => {});
       api<Recipe[]>(`/api/recipes?q=${encodeURIComponent(q)}`).then(setRecipes).catch(() => {});
     }, 200);
     return () => clearTimeout(t);
   }, [q]);
-
-  async function searchUsda() {
-    setUsdaBusy(true);
-    try { setUsda(await api<FoodInput[]>(`/api/usda?q=${encodeURIComponent(q)}`)); }
-    catch { setUsda([]); }
-    setUsdaBusy(false);
-  }
 
   async function quickAdd(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -58,7 +49,7 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
           <div className="list">
             {recipeMatches.map((r) => (
               <button className="item" key={`r${r.id}`} onClick={() =>
-                setPick({ kind: "recipe", id: r.id, name: r.name, serving_desc: "1 serving", macros: r })}>
+                setPick(recipeLoggable(r))}>
                 <div className="grow"><div className="ellipsis">{r.name}</div><MacroLine m={r} /></div>
                 <span className="kcal">{fmt(r.calories)}</span>
               </button>
@@ -86,26 +77,8 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
       )}
 
       {q.trim().length > 1 && (
-        <>
-          <h2>USDA whole foods</h2>
-          {usda === null ? (
-            <button className="btn-ghost btn-block" onClick={searchUsda} disabled={usdaBusy}>
-              {usdaBusy ? "Searching…" : `Search USDA for “${q}”`}
-            </button>
-          ) : usda.length === 0 ? (
-            <div className="muted small">No USDA matches.</div>
-          ) : (
-            <div className="list">
-              {usda.map((f, i) => (
-                <button className="item" key={i} onClick={() =>
-                  setPick({ kind: "new-food", food: f, name: f.name, serving_desc: f.serving_desc, macros: f })}>
-                  <div className="grow"><div className="ellipsis">{f.name}</div><span className="muted small">per 100 g</span></div>
-                  <span className="kcal">{fmt(f.calories)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
+        <UsdaSearch key={q} q={q} onPick={(f) =>
+          setPick({ kind: "new-food", food: f, name: f.name, serving_desc: f.serving_desc, macros: f })} />
       )}
 
       <h2>Other</h2>

@@ -2,6 +2,8 @@
 // Branded foods come from manufacturers (one record per barcode), which is why
 // we don't get the "15 versions of the same yogurt" problem.
 // Free key: https://fdc.nal.usda.gov/api-key-signup  (DEMO_KEY works for testing)
+import { EXTRA_NUTRIENTS, roundNutrient, type Nutrients } from "./nutrients";
+import { nameRank } from "./spelling";
 import { normalizeBarcode, round, type FoodInput } from "./types";
 
 const BASE = "https://api.nal.usda.gov/fdc/v1";
@@ -12,7 +14,7 @@ const N = { kcal: "208", protein: "203", fat: "204", carbs: "205", fiber: "291",
 
 async function get(path: string, params: Record<string, string>) {
   const qs = new URLSearchParams({ ...params, api_key: key() });
-  const res = await fetch(`${BASE}${path}?${qs}`, { cache: "no-store" });
+  const res = await fetch(`${BASE}${path}?${qs}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`USDA ${res.status}`);
   return res.json();
 }
@@ -27,6 +29,22 @@ function nutrient(food: any, num: string): number | undefined {
     }
   }
   return undefined;
+}
+
+// Vitamins, minerals etc. `label` = values printed on the package (already per serving);
+// everything else is per 100 g and gets multiplied by `scale`.
+function extras(food: any, scale: number | undefined, label: any = {}): Nutrients {
+  const out: Nutrients = {};
+  for (const n of EXTRA_NUTRIENTS) {
+    const printed = n.labelKey ? label[n.labelKey]?.value : undefined;
+    if (typeof printed === "number") { out[n.key] = roundNutrient(printed); continue; }
+    if (scale === undefined) continue;
+    for (const num of n.usda) {
+      const v = nutrient(food, num);
+      if (v !== undefined) { out[n.key] = roundNutrient(v * scale); break; }
+    }
+  }
+  return out;
 }
 
 function titleCase(s: string) {
@@ -65,6 +83,7 @@ export function brandedToFood(food: any): FoodInput {
     fiber_g: optRound(pick("fiber", N.fiber)),
     sugar_g: optRound(pick("sugars", N.sugar)),
     sodium_mg: optRound(pick("sodium", N.sodium)),
+    nutrients: extras(food, per100, label),
     source: "usda",
     source_ref: food.fdcId ? `fdc:${food.fdcId}` : null,
   };
@@ -94,9 +113,17 @@ export async function usdaGenericSearch(query: string): Promise<FoodInput[]> {
   const data = await get("/foods/search", {
     query,
     dataType: "Foundation,SR Legacy",
-    pageSize: "8",
+    pageSize: "100",
   });
-  return (data.foods ?? []).map((f: any) => ({
+  return (data.foods ?? [])
+    .map((f: any) => ({ f, rank: nameRank(query, f.description) }))
+    .sort((a: any, b: any) => a.rank - b.rank)
+    .slice(0, 15)
+    .map((x: any) => genericToFood(x.f));
+}
+
+function genericToFood(f: any): FoodInput {
+  return {
     name: titleCase(f.description),
     brand: null,
     barcode: null,
@@ -106,11 +133,18 @@ export async function usdaGenericSearch(query: string): Promise<FoodInput[]> {
     carbs_g: round(nutrient(f, N.carbs) ?? 0),
     fat_g: round(nutrient(f, N.fat) ?? 0),
     fiber_g: optRound(nutrient(f, N.fiber)),
-    sugar_g: optRound(nutrient(f, N.sugar)),
+    sugar_g: optRound(nutrient(f, N.sugar) ?? nutrient(f, "269.3")),
     sodium_mg: optRound(nutrient(f, N.sodium)),
+    nutrients: extras(f, 1),
     source: "usda" as const,
     source_ref: `fdc:${f.fdcId}`,
-  }));
+  };
+}
+
+// Re-reads a USDA food we saved earlier (source_ref "fdc:123"), to fill in newer fields.
+export async function usdaByRef(ref: string): Promise<FoodInput> {
+  const f = await get(`/food/${ref.replace("fdc:", "")}`, {});
+  return f.dataType === "Branded" ? brandedToFood(f) : genericToFood(f);
 }
 
 // Some Foundation foods report energy only as Atwater kcal (957/958) or kJ (268).

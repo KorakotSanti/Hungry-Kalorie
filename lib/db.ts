@@ -98,6 +98,22 @@ export async function ready(): Promise<Sql> {
           key   TEXT PRIMARY KEY,
           value JSONB NOT NULL
         )`;
+      // Added later: full nutrition + recipe builder. Safe to run on every start.
+      await sql`ALTER TABLE foods ADD COLUMN IF NOT EXISTS nutrients JSONB`;
+      await sql`
+        ALTER TABLE recipes
+          ADD COLUMN IF NOT EXISTS nutrients JSONB,                    -- per serving
+          ADD COLUMN IF NOT EXISTS cooked_weight_g DOUBLE PRECISION,   -- whole dish
+          ADD COLUMN IF NOT EXISTS serving_g DOUBLE PRECISION`;
+      await sql`ALTER TABLE log_entries ADD COLUMN IF NOT EXISTS nutrients JSONB`;
+      // Entries logged before this existed: fill in what the food/recipe already knew.
+      await sql`
+        UPDATE log_entries l SET nutrients = jsonb_strip_nulls(jsonb_build_object(
+          'fiber_g', f.fiber_g * l.servings, 'sugar_g', f.sugar_g * l.servings, 'sodium_mg', f.sodium_mg * l.servings))
+        FROM foods f WHERE l.nutrients IS NULL AND l.food_id = f.id`;
+      await sql`
+        UPDATE log_entries l SET nutrients = jsonb_strip_nulls(jsonb_build_object('fiber_g', r.fiber_g * l.servings))
+        FROM recipes r WHERE l.nutrients IS NULL AND l.recipe_id = r.id`;
     })().catch((e) => {
       g._schema = undefined; // retry next time
       throw e;

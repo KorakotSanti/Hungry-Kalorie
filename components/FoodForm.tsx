@@ -1,6 +1,7 @@
 "use client";
 // Create or edit a food. Type values exactly as printed on the label (per serving).
 import { useState } from "react";
+import { EXTRA_NUTRIENTS } from "@/lib/nutrients";
 import type { FoodInput } from "@/lib/types";
 
 type Props = {
@@ -21,6 +22,7 @@ const fields: [keyof FoodInput, string, string][] = [
 
 export default function FoodForm({ initial = {}, submitLabel, onSubmit }: Props) {
   const [f, setF] = useState<Record<string, any>>({ serving_desc: "", ...initial });
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -57,6 +59,20 @@ export default function FoodForm({ initial = {}, submitLabel, onSubmit }: Props)
           </div>
         ))}
       </div>
+      <button type="button" className="link" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+        {more ? "Hide other nutrients" : "Add vitamins, minerals & fats"}
+      </button>
+      {more ? (
+        <div className="grid2">
+          {EXTRA_NUTRIENTS.map((n) => (
+            <div key={n.key}>
+              <label htmlFor={`n-${n.key}`}>{n.label} ({n.unit})</label>
+              <input id={`n-${n.key}`} inputMode="decimal" value={f.nutrients?.[n.key] ?? ""}
+                onChange={(e) => { const v = e.target.value; setF((cur) => ({ ...cur, nutrients: { ...cur.nutrients, [n.key]: v } })); }} />
+            </div>
+          ))}
+        </div>
+      ) : null}
       {err && <div className="error">{err}</div>}
       <button className="btn-block" disabled={busy}>{busy ? "Saving…" : submitLabel}</button>
     </form>

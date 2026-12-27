@@ -1,10 +1,13 @@
 // The app's "brain": every action lives here once.
 // The phone UI calls these through /api/* routes; Claude calls them through MCP tools.
 import { ready } from "./db";
-import { usdaByBarcode, usdaGenericSearch } from "./usda";
+import { allNutrients, cleanNutrients, EXTRA_NUTRIENTS, scaleNutrients, sumNutrients, type Nutrients } from "./nutrients";
+import { amountText, isBuilt, perServing, recipeTotals, servingsOf } from "./recipe";
+import { correctQuery } from "./spelling";
+import { usdaByBarcode, usdaByRef, usdaGenericSearch } from "./usda";
 import {
   DEFAULT_TARGETS, MEALS, normalizeBarcode, round, todayIn,
-  type Food, type FoodInput, type LogEntry, type Macros, type Meal, type Recipe, type RecipeInput, type Targets,
+  type Food, type FoodInput, type Ingredient, type LogEntry, type Macros, type Meal, type Recipe, type RecipeInput, type Targets,
 } from "./types";
 
 export const TZ = () => process.env.APP_TIMEZONE || "America/Los_Angeles";
@@ -27,10 +30,13 @@ function cleanFood(f: Partial<FoodInput>): FoodInput {
     fiber_g: optNum(f.fiber_g),
     sugar_g: optNum(f.sugar_g),
     sodium_mg: optNum(f.sodium_mg),
+    nutrients: f.nutrients === null ? null : cleanNutrients(f.nutrients, EXTRA_NUTRIENTS),
     source: (["usda", "label", "manual"].includes(f.source as string) ? f.source : "manual") as FoodInput["source"],
     source_ref: f.source_ref ?? null,
   };
 }
+
+const jsonOrNull = (sql: Awaited<ReturnType<typeof ready>>, v: unknown) => (v == null ? null : sql.json(v as any));
 
 // ---------- Foods ----------
 
@@ -64,17 +70,18 @@ export async function getFoodByBarcode(code: string): Promise<Food | null> {
 export async function saveFood(input: Partial<FoodInput>): Promise<Food> {
   const sql = await ready();
   const f = cleanFood(input);
+  const cols = { ...f, nutrients: jsonOrNull(sql, f.nutrients) };
   const [row] = f.barcode
     ? await sql<Food[]>`
-        INSERT INTO foods ${sql(f)}
+        INSERT INTO foods ${sql(cols)}
         ON CONFLICT (barcode) DO UPDATE SET
           name = EXCLUDED.name, brand = EXCLUDED.brand, serving_desc = EXCLUDED.serving_desc,
           calories = EXCLUDED.calories, protein_g = EXCLUDED.protein_g, carbs_g = EXCLUDED.carbs_g,
           fat_g = EXCLUDED.fat_g, fiber_g = EXCLUDED.fiber_g, sugar_g = EXCLUDED.sugar_g,
-          sodium_mg = EXCLUDED.sodium_mg, source = EXCLUDED.source, source_ref = EXCLUDED.source_ref,
+          sodium_mg = EXCLUDED.sodium_mg, nutrients = EXCLUDED.nutrients, source = EXCLUDED.source, source_ref = EXCLUDED.source_ref,
           updated_at = now()
         RETURNING *`
-    : await sql<Food[]>`INSERT INTO foods ${sql(f)} RETURNING *`;
+    : await sql<Food[]>`INSERT INTO foods ${sql(cols)} RETURNING *`;
   if (f.barcode) await sql`DELETE FROM pending_barcodes WHERE barcode = ${f.barcode}`;
   return row;
 }
@@ -85,7 +92,7 @@ export async function updateFood(id: number, input: Partial<FoodInput>): Promise
   if (!existing) throw new Error("Food not found");
   const f = cleanFood({ ...existing, ...input });
   const [row] = await sql<Food[]>`
-    UPDATE foods SET ${sql(f)}, updated_at = now() WHERE id = ${id} RETURNING *`;
+    UPDATE foods SET ${sql({ ...f, nutrients: jsonOrNull(sql, f.nutrients) })}, updated_at = now() WHERE id = ${id} RETURNING *`;
   if (f.barcode) await sql`DELETE FROM pending_barcodes WHERE barcode = ${f.barcode}`;
   return row;
 }
@@ -134,30 +141,92 @@ export async function removePending(code: string) {
   await sql`DELETE FROM pending_barcodes WHERE barcode = ${normalizeBarcode(code)}`;
 }
 
-export async function searchGeneric(q: string): Promise<FoodInput[]> {
-  if (!q.trim()) return [];
-  return usdaGenericSearch(q.trim());
+export type GenericSearch = { foods: FoodInput[]; corrected: string | null };
+
+// Fixes typos first ("brocolli" → "broccoli"); `corrected` says what was searched instead.
+// exact = search precisely what was typed.
+export async function searchGeneric(q: string, exact = false): Promise<GenericSearch> {
+  const typed = q.trim();
+  if (!typed) return { foods: [], corrected: null };
+  const fixed = exact ? typed : correctQuery(typed);
+  return { foods: await usdaGenericSearch(fixed), corrected: fixed === typed.toLowerCase() || exact ? null : fixed };
+}
+
+// USDA foods saved before vitamins and minerals were tracked get them on their next use.
+// Never blocks logging: if USDA is down we just try again next time.
+async function fillNutrients(f: Food): Promise<Food> {
+  if (f.nutrients || f.source !== "usda" || !f.source_ref?.startsWith("fdc:")) return f;
+  try {
+    const fresh = await usdaByRef(f.source_ref);
+    if (fresh.serving_desc !== f.serving_desc) return f; // you changed the serving size, so amounts wouldn't match
+    return await updateFood(f.id, { nutrients: fresh.nutrients });
+  } catch {
+    return f;
+  }
 }
 
 // ---------- Recipes ----------
 
+const posOrNull = (v: unknown) => { const n = optNum(v); return n && n > 0 ? n : null; };
+
+function cleanIngredient(i: Ingredient): Ingredient {
+  const item = String(i.item ?? "").trim();
+  if (!i.per) return i.amount ? { item, amount: String(i.amount) } : { item };
+  const ing: Ingredient = {
+    item,
+    quantity: Math.max(num(i.quantity), 0),
+    unit: i.unit ?? "serving",
+    serving_desc: i.serving_desc || "1 serving",
+    per: {
+      calories: num(i.per.calories), protein_g: num(i.per.protein_g), carbs_g: num(i.per.carbs_g), fat_g: num(i.per.fat_g),
+      nutrients: cleanNutrients(i.per.nutrients),
+    },
+  };
+  return { ...ing, amount: amountText(ing) };
+}
+
+function cleanRecipe(input: Partial<RecipeInput>): RecipeInput {
+  if (!input.name || !String(input.name).trim()) throw new Error("Recipe needs a name");
+  const ingredients = (input.ingredients ?? []).map(cleanIngredient);
+  const cooked_weight_g = posOrNull(input.cooked_weight_g);
+  const serving_g = posOrNull(input.serving_g);
+  if (serving_g && !cooked_weight_g) throw new Error("Enter the cooked weight to use a serving size in grams");
+  const servings = servingsOf({ servings: Math.max(num(input.servings, 1), 0.1), cooked_weight_g, serving_g });
+
+  // Built in the app: work the numbers out from the ingredients. Otherwise trust what was sent.
+  const n = isBuilt(ingredients)
+    ? perServing(recipeTotals(ingredients), servings)
+    : {
+        calories: round(num(input.calories)), protein_g: round(num(input.protein_g)),
+        carbs_g: round(num(input.carbs_g)), fat_g: round(num(input.fat_g)),
+        nutrients: cleanNutrients(allNutrients(input)),
+      };
+  return {
+    name: String(input.name).trim(),
+    servings, ingredients, cooked_weight_g, serving_g,
+    instructions: input.instructions || null,
+    source_url: input.source_url || null,
+    notes: input.notes || null,
+    ...n,
+    fiber_g: n.nutrients.fiber_g ?? null,
+  };
+}
+
 export async function saveRecipe(input: Partial<RecipeInput>): Promise<Recipe> {
   const sql = await ready();
-  if (!input.name) throw new Error("Recipe needs a name");
-  const r = {
-    name: String(input.name).trim(),
-    servings: Math.max(num(input.servings, 1), 0.1),
-    ingredients: sql.json((input.ingredients ?? []) as any),
-    instructions: input.instructions ?? null,
-    source_url: input.source_url ?? null,
-    notes: input.notes ?? null,
-    calories: round(num(input.calories)),
-    protein_g: round(num(input.protein_g)),
-    carbs_g: round(num(input.carbs_g)),
-    fat_g: round(num(input.fat_g)),
-    fiber_g: optNum(input.fiber_g),
-  };
-  const [row] = await sql<Recipe[]>`INSERT INTO recipes ${sql(r)} RETURNING *`;
+  const r = cleanRecipe(input);
+  const cols = { ...r, ingredients: sql.json(r.ingredients as any), nutrients: jsonOrNull(sql, r.nutrients) };
+  const [row] = await sql<Recipe[]>`INSERT INTO recipes ${sql(cols)} RETURNING *`;
+  return row;
+}
+
+export async function updateRecipe(id: number, input: Partial<RecipeInput>): Promise<Recipe> {
+  const sql = await ready();
+  const existing = await getRecipe(id);
+  if (!existing) throw new Error("Recipe not found");
+  const r = cleanRecipe({ ...existing, ...input });
+  const cols = { ...r, ingredients: sql.json(r.ingredients as any), nutrients: jsonOrNull(sql, r.nutrients) };
+  const [row] = await sql<Recipe[]>`UPDATE recipes SET ${sql(cols)} WHERE id = ${id} RETURNING *`;
   return row;
 }
 
@@ -187,7 +256,7 @@ export type LogInput = {
   food_id?: number;
   recipe_id?: number;
   // or log something one-off without saving it as a food:
-  custom?: Partial<Macros> & { name: string };
+  custom?: Partial<Macros> & { name: string; nutrients?: Nutrients };
 };
 
 export async function logEntry(input: LogInput): Promise<LogEntry> {
@@ -197,18 +266,21 @@ export async function logEntry(input: LogInput): Promise<LogEntry> {
   const day = input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day) ? input.day : today();
 
   let name: string, base: Macros, food_id: number | null = null, recipe_id: number | null = null;
+  let nutrients: Nutrients;
   if (input.food_id) {
-    const f = await getFood(Number(input.food_id));
-    if (!f) throw new Error(`No food with id ${input.food_id}`);
+    const found = await getFood(Number(input.food_id));
+    if (!found) throw new Error(`No food with id ${input.food_id}`);
+    const f = await fillNutrients(found);
     name = f.brand ? `${f.name} (${f.brand})` : f.name;
-    base = f; food_id = f.id;
+    base = f; food_id = f.id; nutrients = allNutrients(f);
   } else if (input.recipe_id) {
     const r = await getRecipe(Number(input.recipe_id));
     if (!r) throw new Error(`No recipe with id ${input.recipe_id}`);
-    name = r.name; base = r; recipe_id = r.id;
+    name = r.name; base = r; recipe_id = r.id; nutrients = allNutrients(r);
   } else if (input.custom?.name) {
     name = input.custom.name;
     base = { calories: num(input.custom.calories), protein_g: num(input.custom.protein_g), carbs_g: num(input.custom.carbs_g), fat_g: num(input.custom.fat_g) };
+    nutrients = cleanNutrients(input.custom.nutrients);
   } else {
     throw new Error("Provide food_id, recipe_id, or custom");
   }
@@ -219,6 +291,7 @@ export async function logEntry(input: LogInput): Promise<LogEntry> {
     protein_g: round(base.protein_g * servings),
     carbs_g: round(base.carbs_g * servings),
     fat_g: round(base.fat_g * servings),
+    nutrients: sql.json(scaleNutrients(nutrients, servings)),
   };
   const [entry] = await sql<LogEntry[]>`INSERT INTO log_entries ${sql(row)} RETURNING *`;
   return entry;
@@ -246,6 +319,7 @@ export async function getDay(day = today()) {
     day,
     entries,
     totals: r(totals),
+    nutrients: sumNutrients(entries.map((e) => e.nutrients)),
     targets,
     remaining: r({
       calories: targets.calories - totals.calories, protein_g: targets.protein_g - totals.protein_g,

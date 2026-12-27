@@ -1,4 +1,5 @@
 // Shared types + small helpers (safe to import in the browser too).
+import type { Nutrients } from "./nutrients";
 
 export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
 export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
@@ -13,13 +14,24 @@ export type FoodInput = Macros & {
   fiber_g?: number | null;
   sugar_g?: number | null;
   sodium_mg?: number | null;
+  // Everything else (vitamins, minerals, fat types). null = saved before these were tracked.
+  nutrients?: Nutrients | null;
   source: "usda" | "label" | "manual";
   source_ref?: string | null;
 };
 
 export type Food = FoodInput & { id: number; created_at: string; updated_at: string };
 
-export type Ingredient = { item: string; amount?: string };
+export type Ingredient = {
+  item: string;
+  amount?: string;
+  // Set when added in the recipe builder. `per` is a copy of the food's nutrition for one
+  // `serving_desc`, so editing or deleting that food later doesn't change the recipe.
+  quantity?: number;
+  unit?: "g" | "oz" | "ml" | "serving";
+  serving_desc?: string;
+  per?: Macros & { nutrients: Nutrients };
+};
 
 export type RecipeInput = Macros & {
   name: string;
@@ -29,6 +41,9 @@ export type RecipeInput = Macros & {
   source_url?: string | null;
   notes?: string | null;
   fiber_g?: number | null;
+  nutrients?: Nutrients | null; // per serving
+  cooked_weight_g?: number | null; // weight of the whole finished dish
+  serving_g?: number | null; // set when serving size is chosen by weight ("100 g each")
 };
 
 export type Recipe = RecipeInput & { id: number; created_at: string };
@@ -41,6 +56,7 @@ export type LogEntry = Macros & {
   recipe_id: number | null;
   name: string;
   servings: number;
+  nutrients: Nutrients | null; // totals for this entry; null = not recorded
   created_at: string;
 };
 

@@ -3,6 +3,7 @@
 // that are hard to get wrong. Claude reads every description below to decide what to call.
 import { z } from "zod";
 import * as core from "./core";
+import { EXTRA_NUTRIENTS, NUTRIENT_DEFS, type NutrientDef } from "./nutrients";
 
 const ok = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
 const fail = (msg: string) => ({ content: [{ type: "text" as const, text: `Error: ${msg}` }], isError: true });
@@ -14,9 +15,13 @@ const meal = z.enum(["breakfast", "lunch", "dinner", "snack"]);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD. Omit for today.");
 const n = (d: string) => z.number().min(0).describe(d);
 
+const nutrientsInput = (defs: readonly NutrientDef[], d: string) =>
+  z.object(Object.fromEntries(defs.map((x) => [x.key, n(`${x.label}, ${x.unit}`).optional()]))).optional().describe(d);
+
 export const INSTRUCTIONS = `Hungry Kalorie is the user's personal calorie and macro tracker.
 - Nutrition values in this app are always PER SERVING, exactly as a Nutrition Facts label shows.
 - When the user sends a photo of a Nutrition Facts label: read it carefully, call get_pending_barcodes to see which barcode they just scanned (usually the most recent), then call save_food with that barcode. Read the barcode digits from the photo if they're visible. Report back what you saved so the user can double-check.
+- Labels also list saturated fat, cholesterol, potassium, vitamins etc.: put those in the nutrients field, in the units given (convert % Daily Value if that is all that is printed). Leave out anything not shown; missing means unknown, not zero.
 - Never guess label values you can't read; ask instead.
 - For recipes: compute per-serving macros from the ingredients (use search_foods for real numbers where possible), then save_recipe with the source link.
 - Before logging, use search_foods or list_recipes to find an existing item instead of creating duplicates.`;
@@ -26,7 +31,7 @@ export function registerTools(server: any) {
     "get_today_summary",
     {
       title: "Get daily summary",
-      description: "Calories and macros eaten on a day, the user's targets, what's remaining, and every log entry (with ids).",
+      description: "Calories and macros eaten on a day, the user's targets, what's remaining, totals for all other nutrients, and every log entry (with ids). In `nutrients`, `items` is how many entries reported that nutrient; if it is lower than the number of entries, the total is a minimum.",
       inputSchema: z.object({ date: date.optional() }),
       annotations: { readOnlyHint: true },
     },
@@ -38,7 +43,7 @@ export function registerTools(server: any) {
     {
       title: "Search foods",
       description:
-        "Search the user's saved food library by name, brand, or barcode. Set include_usda_generic to also search USDA whole foods (values per 100 g) — useful for estimating recipe macros.",
+        "Search the user's saved food library by name, brand, or barcode. Set include_usda_generic to also search USDA whole foods (values per 100 g; typos are corrected) — useful for estimating recipe macros.",
       inputSchema: z.object({
         query: z.string().describe("Name, brand, or barcode digits"),
         include_usda_generic: z.boolean().optional(),
@@ -47,7 +52,9 @@ export function registerTools(server: any) {
     },
     safe(async ({ query, include_usda_generic }: { query: string; include_usda_generic?: boolean }) => ({
       my_foods: await core.searchFoods(query, 15),
-      usda_generic_per_100g: include_usda_generic ? await core.searchGeneric(query).catch(() => []) : undefined,
+      usda_generic_per_100g: include_usda_generic
+        ? await core.searchGeneric(query).catch(() => ({ foods: [], corrected: null }))
+        : undefined,
     })),
   );
 
@@ -80,6 +87,7 @@ export function registerTools(server: any) {
         fiber_g: n("grams per serving").optional(),
         sugar_g: n("total sugars, grams per serving").optional(),
         sodium_mg: n("mg per serving").optional(),
+        nutrients: nutrientsInput(EXTRA_NUTRIENTS, "Other nutrients per serving, if known"),
         source: z.enum(["label", "manual"]).optional().describe("label = read from a package photo"),
       }),
     },
@@ -103,6 +111,8 @@ export function registerTools(server: any) {
         carbs_g: n("per serving"),
         fat_g: n("per serving"),
         fiber_g: n("per serving").optional(),
+        nutrients: nutrientsInput(NUTRIENT_DEFS.filter((x) => x.key !== "fiber_g"), "Other nutrients per serving, if known"),
+        cooked_weight_g: z.number().positive().optional().describe("Weight of the whole finished dish in grams, if known. Lets the user log by weight."),
       }),
     },
     safe(async (a: any) => core.saveRecipe(a)),

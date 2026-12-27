@@ -1,5 +1,5 @@
 "use client";
-// RECIPES: saved by Claude (via the MCP connector) from the web and social media.
+// RECIPES: ones you build yourself, plus ones Claude saves from the web and social media.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, fmt } from "@/lib/api";
@@ -16,12 +16,15 @@ export default function Recipes() {
 
   return (
     <>
-      <h1>Recipes</h1>
+      <div className="row between">
+        <h1>Recipes</h1>
+        <Link href="/recipes/new" className="btn" style={{ padding: "8px 14px" }}>+ New</Link>
+      </div>
       <input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
       {list && list.length === 0 && !q && (
         <div className="card stack">
           <div style={{ fontWeight: 700 }}>No recipes yet</div>
-          <div className="small">In the Claude app (with the Hungry Kalorie connector on), try:</div>
+          <div className="small">Tap <b>+ New</b> to build one as you cook. Or in the Claude app (with the Hungry Kalorie connector on), try:</div>
           <div className="small muted">“Find me a high-protein chicken dinner under 600 calories and save it to Hungry Kalorie.”</div>
           <div className="small muted">“Here's a TikTok recipe I liked: [paste link or caption]. Work out the macros and save it.”</div>
         </div>

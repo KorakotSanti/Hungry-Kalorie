@@ -1,16 +1,21 @@
 "use client";
 import { use, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, fmt } from "@/lib/api";
+import { allNutrients, sumNutrients } from "@/lib/nutrients";
+import { gramsPerServing, isBuilt } from "@/lib/recipe";
 import type { Recipe } from "@/lib/types";
 import { NutriGrid } from "@/components/Nutrition";
-import LogSheet from "@/components/LogSheet";
+import NutrientTable from "@/components/NutrientTable";
+import LogSheet, { recipeLoggable } from "@/components/LogSheet";
 
 export default function RecipeDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const [r, setR] = useState<Recipe | null>(null);
   const [logging, setLogging] = useState(false);
+  const [details, setDetails] = useState(false);
   useEffect(() => { api<Recipe>(`/api/recipes/${id}`).then(setR); }, [id]);
 
   async function remove() {
@@ -20,13 +25,21 @@ export default function RecipeDetail({ params }: { params: Promise<{ id: string 
   }
 
   if (!r) return <div className="muted">Loading…</div>;
+  const grams = gramsPerServing(r);
   return (
     <>
-      <h1>{r.name}</h1>
+      <div className="row between">
+        <h1>{r.name}</h1>
+        {isBuilt(r.ingredients) ? <Link href={`/recipes/${id}/edit`} className="btn btn-ghost" style={{ padding: "8px 14px" }}>Edit</Link> : null}
+      </div>
       <div className="card stack">
-        <div className="muted small">Per serving · makes {fmt(r.servings, 1)}</div>
+        <div className="muted small">Per serving{grams ? ` (${fmt(grams)} g)` : ""} · makes {fmt(r.servings, 1)}
+          {r.cooked_weight_g ? ` · ${fmt(r.cooked_weight_g)} g cooked` : ""}
+        </div>
         <NutriGrid m={r} />
-        <button className="btn-block" onClick={() => setLogging(true)}>Log a serving</button>
+        <button className="link" aria-expanded={details} onClick={() => setDetails((v) => !v)}>{details ? "Hide full nutrition" : "Full nutrition"}</button>
+        {details ? <NutrientTable macros={r} nutrients={sumNutrients([allNutrients(r)])} /> : null}
+        <button className="btn-block" onClick={() => setLogging(true)}>Log it</button>
       </div>
 
       <h2>Ingredients</h2>
@@ -47,7 +60,7 @@ export default function RecipeDetail({ params }: { params: Promise<{ id: string 
       <button className="btn-danger btn-block" style={{ marginTop: 16 }} onClick={remove}>Delete recipe</button>
 
       {logging && (
-        <LogSheet item={{ kind: "recipe", id: r.id, name: r.name, serving_desc: "1 serving", macros: r }} onClose={() => setLogging(false)} />
+        <LogSheet item={recipeLoggable(r)} onClose={() => setLogging(false)} />
       )}
     </>
   );

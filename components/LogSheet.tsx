@@ -2,28 +2,43 @@
 // Bottom sheet: pick servings + meal, then add to the log.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, mealForNow } from "@/lib/api";
-import { MEALS, type FoodInput, type Macros, type Meal } from "@/lib/types";
+import { api, fmt, mealForNow } from "@/lib/api";
+import { gramsPerServing } from "@/lib/recipe";
+import { MEALS, type FoodInput, type Macros, type Meal, type Recipe } from "@/lib/types";
 import { NutriGrid } from "./Nutrition";
 
 export type Loggable =
   | { kind: "food"; id: number; name: string; brand?: string | null; serving_desc: string; macros: Macros }
-  | { kind: "recipe"; id: number; name: string; brand?: null; serving_desc: string; macros: Macros }
+  | { kind: "recipe"; id: number; name: string; brand?: null; serving_desc: string; macros: Macros; grams?: number | null }
   // A food we found (USDA) but haven't saved yet — saved to your library when you log it
   | { kind: "new-food"; food: FoodInput; name: string; brand?: string | null; serving_desc: string; macros: Macros };
+
+export function recipeLoggable(r: Recipe): Loggable {
+  const grams = gramsPerServing(r);
+  return { kind: "recipe", id: r.id, name: r.name, serving_desc: grams ? `serving (${fmt(grams)} g)` : "1 serving", macros: r, grams };
+}
 
 export default function LogSheet({
   item, day, defaultMeal, onClose,
 }: { item: Loggable; day?: string; defaultMeal?: Meal; onClose: () => void }) {
   const router = useRouter();
   const per100 = item.serving_desc === "100 g";
-  const [servings, setServings] = useState(per100 ? "100" : "1");
+  // Recipes with a cooked weight can be logged by what's on your plate, in grams.
+  const grams = per100 ? 100 : item.kind === "recipe" ? item.grams ?? null : null;
+  const [byWeight, setByWeight] = useState(per100);
+  const [amount, setAmount] = useState(per100 ? "100" : "1");
   const [meal, setMeal] = useState<Meal>(defaultMeal ?? mealForNow());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  // For per-100 g foods you type grams; everything else is servings.
-  const mult = (parseFloat(servings) || 0) / (per100 ? 100 : 1);
+  const mult = (parseFloat(amount) || 0) / (byWeight && grams ? grams : 1);
+
+  function switchUnit(toWeight: boolean) {
+    if (toWeight === byWeight || !grams) return;
+    // Keep the same portion when changing units
+    setAmount(String(Math.round((toWeight ? mult * grams : mult) * 100) / 100));
+    setByWeight(toWeight);
+  }
 
   async function save() {
     setBusy(true); setErr("");
@@ -52,10 +67,16 @@ export default function LogSheet({
           </div>
         </div>
         <NutriGrid m={item.macros} scale={mult} />
+        {grams && !per100 ? (
+          <div className="seg" role="group" aria-label="Log by">
+            <button aria-pressed={!byWeight} onClick={() => switchUnit(false)}>Servings</button>
+            <button aria-pressed={byWeight} onClick={() => switchUnit(true)}>Grams</button>
+          </div>
+        ) : null}
         <div className="grid2">
           <div>
-            <label>{per100 ? "Grams" : "Servings"}</label>
-            <input inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} />
+            <label htmlFor="log-amount">{byWeight ? "Grams" : "Servings"}</label>
+            <input id="log-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
           <div>
             <label>Meal</label>

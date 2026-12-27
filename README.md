@@ -82,6 +82,11 @@ Things to try in Claude:
 - "Log 2 eggs and a slice of toast for breakfast."
 - "How much protein do I have left today?"
 
+### In the app
+- **Full nutrition:** on Today, tap *Full nutrition* for every nutrient on the day you're viewing.
+- **Build a recipe:** Recipes → *+ New*. Weigh ingredients in as you cook, weigh the finished dish, then set the number of servings or the grams per serving. You can log it by servings or by grams.
+- **Typos are fine** in USDA searches ("brocolli" finds broccoli).
+
 ### Day-to-day commands
 | Task | Command (run in the project folder) |
 |---|---|

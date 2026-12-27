@@ -4,9 +4,11 @@ import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, fmt, localToday, shiftDay } from "@/lib/api";
 import { MEALS, type LogEntry, type Macros } from "@/lib/types";
+import type { NutrientTotals } from "@/lib/nutrients";
 import { MacroLine } from "@/components/Nutrition";
+import NutrientTable from "@/components/NutrientTable";
 
-type Day = { day: string; entries: LogEntry[]; totals: Macros; targets: Macros; remaining: Macros };
+type Day = { day: string; entries: LogEntry[]; totals: Macros; nutrients: NutrientTotals; targets: Macros; remaining: Macros };
 
 function Ring({ value, target }: { value: number; target: number }) {
   const r = 52, c = 2 * Math.PI * r;
@@ -49,6 +51,7 @@ export default function Today({ searchParams }: { searchParams: Promise<{ date?:
   const [day, setDay] = useState(sp.date || localToday());
   const [data, setData] = useState<Day | null>(null);
   const [err, setErr] = useState("");
+  const [details, setDetails] = useState(false);
 
   const load = useCallback(() => {
     api<Day>(`/api/day?date=${day}`).then(setData).catch((e) => setErr(e.message));
@@ -82,6 +85,20 @@ export default function Today({ searchParams }: { searchParams: Promise<{ date?:
               <Bar label="Carbs" v={data.totals.carbs_g} t={data.targets.carbs_g} color="var(--carbs)" />
               <Bar label="Fat" v={data.totals.fat_g} t={data.targets.fat_g} color="var(--fat)" />
             </div>
+          </div>
+
+          <div className="card" style={{ marginTop: 10, padding: details ? 14 : "4px 14px" }}>
+            <button className="link btn-block" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
+              {details ? "Hide full nutrition" : "Full nutrition"}
+            </button>
+            {details ? (
+              <>
+                <NutrientTable macros={data.totals} targets={data.targets} nutrients={data.nutrients} items={data.entries.length} />
+                <p className="muted small" style={{ marginBottom: 0 }}>
+                  % DV is the FDA daily value for adults. “2 of 5 items” means only those foods listed that nutrient, so the real total may be higher.
+                </p>
+              </>
+            ) : null}
           </div>
 
           {MEALS.map((meal) => {

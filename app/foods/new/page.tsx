@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import FoodForm from "@/components/FoodForm";
 
-export default function NewFood({ searchParams }: { searchParams: Promise<{ barcode?: string }> }) {
-  const { barcode } = use(searchParams);
+export default function NewFood({ searchParams }: { searchParams: Promise<{ barcode?: string; from?: string; meal?: string; date?: string }> }) {
+  const { barcode, from, meal, date } = use(searchParams);
   const router = useRouter();
   return (
     <>
@@ -16,7 +16,8 @@ export default function NewFood({ searchParams }: { searchParams: Promise<{ barc
         submitLabel="Save food"
         onSubmit={async (f) => {
           await api("/api/foods", { body: f });
-          router.push("/foods");
+          // Came here while logging? Go back, where the new food is now first under Recent foods.
+          router.push(from === "add" ? `/add?${new URLSearchParams({ ...(meal && { meal }), ...(date && { date }) })}` : "/foods");
         }}
       />
     </>

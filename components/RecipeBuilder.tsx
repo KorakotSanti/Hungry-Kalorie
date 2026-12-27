@@ -8,7 +8,7 @@ import { amountText, gramsPerServing, ingredientServings, perServing, recipeTota
 import type { FoodInput, Ingredient, Recipe, RecipeInput } from "@/lib/types";
 import FoodPicker from "./FoodPicker";
 import NutrientTable from "./NutrientTable";
-import { NutriGrid } from "./Nutrition";
+import { MacroLine, NutriGrid } from "./Nutrition";
 
 type Row = Ingredient & { id: number; qty: string }; // qty = raw text while typing
 type Draft = {
@@ -128,8 +128,13 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
           {d.rows.map((r) => (
             <div className="item ing" key={r.id}>
               <div className="row">
-                <div className="grow">{r.item}</div>
-                {r.per ? <span className="kcal">{fmt(r.per.calories * ingredientServings({ ...r, quantity: val(r.qty) }))}</span> : <span className="muted small">{r.amount} · no nutrition</span>}
+                <div className="grow">
+                  {r.item}
+                  {r.per ? (
+                    <div className="muted small">{fmt(r.per.calories)} kcal per {r.serving_desc} · <MacroLine m={r.per} /></div>
+                  ) : null}
+                </div>
+                {r.per ? <span className="kcal">{val(r.qty) ? `${fmt(r.per.calories * ingredientServings({ ...r, quantity: val(r.qty) }))} kcal` : "–"}</span> : <span className="muted small">{r.amount} · no nutrition</span>}
                 <button type="button" className="icon-btn" aria-label={`Remove ${r.item}`}
                   onClick={() => change((c) => ({ rows: c.rows.filter((x) => x.id !== r.id) }))}>✕</button>
               </div>

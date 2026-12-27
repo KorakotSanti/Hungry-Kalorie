@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, fmt, mealForNow } from "@/lib/api";
 import { gramsPerServing } from "@/lib/recipe";
-import { MEALS, type FoodInput, type Macros, type Meal, type Recipe } from "@/lib/types";
+import { MEALS, type Food, type FoodInput, type Macros, type Meal, type Recipe } from "@/lib/types";
 import { NutriGrid } from "./Nutrition";
 
 export type Loggable =
@@ -17,6 +17,11 @@ export function recipeLoggable(r: Recipe): Loggable {
   const grams = gramsPerServing(r);
   return { kind: "recipe", id: r.id, name: r.name, serving_desc: grams ? `serving (${fmt(grams)} g)` : "1 serving", macros: r, grams };
 }
+
+export const foodLoggable = (f: Food | FoodInput): Loggable => {
+  const base = { name: f.name, brand: f.brand, serving_desc: f.serving_desc, macros: f };
+  return "id" in f ? { kind: "food", id: f.id, ...base } : { kind: "new-food", food: f, ...base };
+};
 
 export default function LogSheet({
   item, day, defaultMeal, onClose,

@@ -7,7 +7,10 @@ const digits = (v: number) => (v >= 100 ? 0 : v >= 1 ? 1 : 2);
 function Row({ label, amount, unit, pct, note }: { label: string; amount: number | null; unit: string; pct?: number | null; note?: string }) {
   return (
     <tr>
-      <td>{label}{note ? <span className="muted small"> · {note}</span> : null}</td>
+      <td>
+        {label}{note ? <span className="muted small"> · {note}</span> : null}
+        {pct == null ? null : <div className="bar thin"><div style={{ width: `${Math.min(100, pct)}%`, background: "var(--accent)" }} /></div>}
+      </td>
       <td>{amount === null ? <span className="muted">no data</span> : `${fmt(amount, digits(amount))} ${unit}`}</td>
       <td className="muted">{amount === null || pct == null ? "" : `${fmt(pct)}%`}</td>
     </tr>

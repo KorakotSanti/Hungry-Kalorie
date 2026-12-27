@@ -72,7 +72,7 @@ Open `https://kalorie.yourdomain.com` in Safari (iPhone) or Chrome (Android), lo
 ### 6. Connect Claude
 1. On claude.ai (web or desktop): **Settings → Connectors → Add custom connector**.
 2. Name: `Hungry Kalorie`. URL: `https://kalorie.yourdomain.com/api/mcp`
-3. Under **Request headers**, add the header `Authorization` with the value `Bearer YOUR_MCP_SECRET` (the word Bearer, a space, then the secret from `.env`).
+3. Under **Sign-in method** choose **API key**, paste your `MCP_SECRET`, and set **Send as** to **Authorization: Bearer** (it adds the word Bearer for you).
 4. Save. It works in the Claude phone app too. Make sure the connector is on in your chat.
 
 Things to try in Claude:
@@ -83,6 +83,7 @@ Things to try in Claude:
 - "How much protein do I have left today?"
 
 ### In the app
+- **Add food:** the **+** in the middle of the bottom bar. Search or scan a barcode; it logs to the day you're viewing.
 - **Full nutrition:** on Today, tap *Full nutrition* for every nutrient on the day you're viewing.
 - **Build a recipe:** Recipes → *+ New*. Weigh ingredients in as you cook, weigh the finished dish, then set the number of servings or the grams per serving. You can log it by servings or by grams.
 - **Typos are fine** in USDA searches ("brocolli" finds broccoli).
@@ -130,7 +131,7 @@ To change something on the mini PC: edit the code, then `docker compose up -d --
 | `lib/db.ts` | Database connection + table definitions. |
 | `Dockerfile`, `docker-compose.yml` | How the app and database run on your mini PC. |
 | `app/api/*` | Small routes the phone screens call. Each one just calls `lib/core.ts`. |
-| `app/page.tsx`, `app/scan/…`, `app/foods/…` | The screens. |
+| `app/page.tsx`, `app/add/…`, `app/foods/…` | The screens. |
 | `middleware.ts` | Password protection for the app. |
 
 **Ideas for your next steps:**

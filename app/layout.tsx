@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import "./globals.css";
 import Tabs from "@/components/Tabs";
 
@@ -24,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <main>{children}</main>
-        <Tabs />
+        <Suspense><Tabs /></Suspense>
       </body>
     </html>
   );

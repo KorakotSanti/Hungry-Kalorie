@@ -1,7 +1,8 @@
 "use client";
 // TODAY: what you've eaten vs. your targets.
-import { use, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { api, fmt, localToday, shiftDay } from "@/lib/api";
 import { MEALS, type LogEntry, type Macros } from "@/lib/types";
 import type { NutrientTotals } from "@/lib/nutrients";
@@ -46,15 +47,24 @@ function label(day: string) {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
-export default function Today({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
-  const sp = use(searchParams);
-  const [day, setDay] = useState(sp.date || localToday());
+export default function Page() {
+  return <Suspense><Today /></Suspense>;
+}
+
+function Today() {
+  // The day lives in the URL, so the + button knows which day you're looking at.
+  const day = useSearchParams().get("date") || localToday();
+  const setDay = (d: string) => window.history.replaceState(null, "", d === localToday() ? "/" : `/?date=${d}`);
   const [data, setData] = useState<Day | null>(null);
   const [err, setErr] = useState("");
   const [details, setDetails] = useState(false);
 
   const load = useCallback(() => {
-    api<Day>(`/api/day?date=${day}`).then(setData).catch((e) => setErr(e.message));
+    let stale = false; // ignore slow answers for a day you've already left
+    api<Day>(`/api/day?date=${day}`)
+      .then((d) => { if (!stale) { setData(d); setErr(""); } })
+      .catch((e) => { if (!stale) setErr(e.message); });
+    return () => { stale = true; };
   }, [day]);
   useEffect(load, [load]);
 

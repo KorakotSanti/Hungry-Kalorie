@@ -1,16 +1,18 @@
 "use client";
-// ADD: search your foods + recipes, USDA whole foods, or quick-add calories.
+// ADD: search your foods, recipes and USDA, scan a barcode, or quick-add calories.
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, fmt } from "@/lib/api";
 import type { Food, Meal, Recipe } from "@/lib/types";
-import LogSheet, { recipeLoggable, type Loggable } from "@/components/LogSheet";
+import AddTabs, { Scanner, type AddMode } from "@/components/AddTabs";
+import LogSheet, { foodLoggable, recipeLoggable, type Loggable } from "@/components/LogSheet";
 import { MacroLine } from "@/components/Nutrition";
 import UsdaSearch from "@/components/UsdaSearch";
 
-export default function Add({ searchParams }: { searchParams: Promise<{ meal?: Meal; date?: string }> }) {
-  const { meal, date } = use(searchParams);
+export default function Add({ searchParams }: { searchParams: Promise<{ meal?: Meal; date?: string; mode?: string }> }) {
+  const { meal, date, mode: startMode } = use(searchParams);
+  const [mode, setMode] = useState<AddMode>(startMode === "scan" ? "scan" : "search");
   const router = useRouter();
   const [q, setQ] = useState("");
   const [foods, setFoods] = useState<Food[]>([]);
@@ -37,11 +39,11 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
 
   return (
     <>
-      <div className="row between">
-        <h1>Add{meal ? ` to ${meal}` : ""}</h1>
-        <Link href="/scan" className="btn btn-ghost" style={{ padding: "8px 12px" }}>Scan</Link>
-      </div>
-      <input autoFocus placeholder="Search your foods & recipes" value={q} onChange={(e) => setQ(e.target.value)} />
+      <h1>Add{meal ? ` to ${meal}` : " food"}</h1>
+      <AddTabs mode={mode} onChange={setMode} />
+      {mode === "scan" ? <Scanner actionLabel="Log it" onPick={(f) => setPick(foodLoggable(f))} /> : (
+      <>
+      <input autoFocus aria-label="Search" placeholder="Search your foods & recipes" value={q} onChange={(e) => setQ(e.target.value)} />
 
       {recipeMatches.length > 0 && (
         <>
@@ -65,7 +67,7 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
         <div className="list">
           {foods.map((f) => (
             <button className="item" key={f.id} onClick={() =>
-              setPick({ kind: "food", id: f.id, name: f.name, brand: f.brand, serving_desc: f.serving_desc, macros: f })}>
+              setPick(foodLoggable(f))}>
               <div className="grow">
                 <div className="ellipsis">{f.name}</div>
                 <span className="muted small">{f.brand ? `${f.brand} · ` : ""}{f.serving_desc}</span>
@@ -77,8 +79,7 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
       )}
 
       {q.trim().length > 1 && (
-        <UsdaSearch key={q} q={q} onPick={(f) =>
-          setPick({ kind: "new-food", food: f, name: f.name, serving_desc: f.serving_desc, macros: f })} />
+        <UsdaSearch key={q} q={q} onPick={(f) => setPick(foodLoggable(f))} />
       )}
 
       <h2>Other</h2>
@@ -97,8 +98,10 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
             <button className="btn-block">Add to log</button>
           </form>
         )}
-        <Link href="/foods/new" className="btn btn-ghost btn-block">Create a new food</Link>
+        <Link href={`/foods/new?${new URLSearchParams({ from: "add", ...(meal && { meal }), ...(date && { date }) })}`} className="btn btn-ghost btn-block">Create a new food</Link>
       </div>
+      </>
+      )}
 
       {pick && <LogSheet item={pick} day={date} defaultMeal={meal} onClose={() => setPick(null)} />}
     </>

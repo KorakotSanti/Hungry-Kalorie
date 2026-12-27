@@ -1,6 +1,7 @@
 "use client";
-// SETTINGS: daily targets + how to connect Claude.
+// SETTINGS: daily targets, adding foods, and how to connect Claude.
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { api } from "@/lib/api";
 import type { Targets } from "@/lib/types";
 
@@ -32,6 +33,13 @@ export default function Settings() {
           <button className="btn-block">{saved ? "Saved ✓" : "Save targets"}</button>
         </form>
       )}
+
+      <h2>Food database</h2>
+      <div className="list">
+        <Link className="item" href="/foods/new"><span className="grow">Add a new food</span><span className="muted">›</span></Link>
+        <Link className="item" href="/recipes/new"><span className="grow">Create a recipe</span><span className="muted">›</span></Link>
+        <Link className="item" href="/foods"><span className="grow">View and edit my foods</span><span className="muted">›</span></Link>
+      </div>
 
       <h2>Connect Claude</h2>
       <div className="card stack small">

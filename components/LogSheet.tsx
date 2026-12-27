@@ -1,11 +1,13 @@
 "use client";
-// Bottom sheet: pick servings + meal, then add to the log.
+// Bottom sheet: pick an amount in any unit + meal, then add to the log.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, fmt, mealForNow } from "@/lib/api";
 import { gramsPerServing } from "@/lib/recipe";
 import { MEALS, type Food, type FoodInput, type Macros, type Meal, type Recipe } from "@/lib/types";
+import { convert, isWeight, parseAmount, servingSizes, toServings, withWeight, type ServingSizes, type Unit } from "@/lib/units";
 import { NutriGrid } from "./Nutrition";
+import UnitSelect, { ServingWeight } from "./UnitSelect";
 
 export type Loggable =
   | { kind: "food"; id: number; name: string; brand?: string | null; serving_desc: string; macros: Macros }
@@ -27,32 +29,41 @@ export default function LogSheet({
   item, day, defaultMeal, onClose,
 }: { item: Loggable; day?: string; defaultMeal?: Meal; onClose: () => void }) {
   const router = useRouter();
+  const recipe = item.kind === "recipe";
+  const known: ServingSizes = recipe ? { g: item.grams ?? undefined } : servingSizes(item.serving_desc);
   const per100 = item.serving_desc === "100 g";
-  // Recipes with a cooked weight can be logged by what's on your plate, in grams.
-  const grams = per100 ? 100 : item.kind === "recipe" ? item.grams ?? null : null;
-  const [byWeight, setByWeight] = useState(per100);
+  const [unit, setUnit] = useState<Unit>(per100 ? "g" : "serving");
   const [amount, setAmount] = useState(per100 ? "100" : "1");
+  const [weighs, setWeighs] = useState(""); // grams in one serving, when the label doesn't say
   const [meal, setMeal] = useState<Meal>(defaultMeal ?? mealForNow());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const mult = (parseFloat(amount) || 0) / (byWeight && grams ? grams : 1);
+  const askWeight = isWeight(unit) && !known.g;
+  const sizes: ServingSizes = askWeight ? { ...known, g: parseAmount(weighs) || undefined } : known;
+  const mult = toServings(parseAmount(amount), unit, sizes);
 
-  function switchUnit(toWeight: boolean) {
-    if (toWeight === byWeight || !grams) return;
-    // Keep the same portion when changing units
-    setAmount(String(Math.round((toWeight ? mult * grams : mult) * 100) / 100));
-    setByWeight(toWeight);
+  function changeUnit(to: Unit) {
+    // Keep the same portion when we can work it out; otherwise start blank
+    const same = convert(parseAmount(amount), unit, to, sizes);
+    setAmount(same ? String(same) : "");
+    setUnit(to);
   }
 
   async function save() {
     setBusy(true); setErr("");
     try {
-      let body: any = { day, meal, servings: mult };
-      if (item.kind === "food") body.food_id = item.id;
+      const body: any = { day, meal, servings: mult };
+      if (unit !== "serving") body.amount = `${parseAmount(amount)} ${unit}`;
+      // Remember the weight on the food, so it's never asked again
+      const serving_desc = askWeight ? withWeight(item.serving_desc, parseAmount(weighs)) : item.serving_desc;
+      if (item.kind === "food") {
+        if (askWeight) await api(`/api/foods/${item.id}`, { method: "PUT", body: { serving_desc } });
+        body.food_id = item.id;
+      }
       else if (item.kind === "recipe") body.recipe_id = item.id;
       else {
-        const saved = await api("/api/foods", { body: item.food });
+        const saved = await api("/api/foods", { body: { ...item.food, serving_desc } });
         body.food_id = saved.id;
       }
       await api("/api/log", { body });
@@ -72,23 +83,20 @@ export default function LogSheet({
           </div>
         </div>
         <NutriGrid m={item.macros} scale={mult} />
-        {grams && !per100 ? (
-          <div className="seg" role="group" aria-label="Log by">
-            <button aria-pressed={!byWeight} onClick={() => switchUnit(false)}>Servings</button>
-            <button aria-pressed={byWeight} onClick={() => switchUnit(true)}>Grams</button>
-          </div>
-        ) : null}
-        <div className="grid2">
-          <div>
-            <label htmlFor="log-amount">{byWeight ? "Grams" : "Servings"}</label>
+        <div>
+          <label htmlFor="log-amount">Amount</label>
+          <div className="grid2">
             <input id="log-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <UnitSelect aria-label="Unit" value={unit} sizes={known} weight={!recipe || !!known.g} onChange={changeUnit}
+              serving={recipe ? "servings" : `× ${item.serving_desc}`} />
           </div>
-          <div>
-            <label>Meal</label>
-            <select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
-              {MEALS.map((m) => <option key={m} value={m}>{m[0].toUpperCase() + m.slice(1)}</option>)}
-            </select>
-          </div>
+          {askWeight ? <ServingWeight id="log-weighs" desc={item.serving_desc} value={weighs} onChange={setWeighs} /> : null}
+        </div>
+        <div>
+          <label htmlFor="log-meal">Meal</label>
+          <select id="log-meal" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
+            {MEALS.map((m) => <option key={m} value={m}>{m[0].toUpperCase() + m.slice(1)}</option>)}
+          </select>
         </div>
         {err && <div className="error">{err}</div>}
         <button className="btn-block" disabled={busy || mult <= 0} onClick={save}>

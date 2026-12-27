@@ -2,22 +2,31 @@
 // Build a recipe while you cook: weigh ingredients in, weigh the finished dish, choose a serving size.
 // Unsaved work is kept on this device, so locking the phone or closing the app loses nothing.
 import { useEffect, useState } from "react";
-import { fmt } from "@/lib/api";
+import { api, fmt } from "@/lib/api";
 import { allNutrients, sumNutrients } from "@/lib/nutrients";
-import { amountText, gramsPerServing, ingredientServings, perServing, recipeTotals, servingsOf, unitsFor, type IngredientUnit } from "@/lib/recipe";
-import type { FoodInput, Ingredient, Recipe, RecipeInput } from "@/lib/types";
+import { amountText, gramsPerServing, ingredientServings, perServing, recipeTotals, servingsOf } from "@/lib/recipe";
+import { convert, defaultUnit, isWeight, parseAmount as val, servingSizes, withWeight, type Unit } from "@/lib/units";
+import type { Food, FoodInput, Ingredient, Recipe, RecipeInput } from "@/lib/types";
 import FoodPicker from "./FoodPicker";
 import NutrientTable from "./NutrientTable";
 import { MacroLine, NutriGrid } from "./Nutrition";
+import UnitSelect, { ServingWeight } from "./UnitSelect";
 
-type Row = Ingredient & { id: number; qty: string }; // qty = raw text while typing
+// qty / weighs = raw text while typing. weighs = grams in one serving, when the label doesn't say.
+type Row = Ingredient & { id: number; qty: string; weighs?: string; food_id?: number };
 type Draft = {
   name: string; rows: Row[]; cooked: string;
   mode: "count" | "weight"; count: string; weight: string;
   instructions: string; notes: string;
 };
 
-const val = (s: string) => { const n = parseFloat(s.replace(",", ".")); return n > 0 ? n : 0; };
+const asksWeight = (r: Row) => isWeight(r.unit ?? "serving") && !servingSizes(r.serving_desc ?? "").g;
+
+// The row as it will be saved
+function toIngredient({ id: _id, qty, weighs, food_id: _food, ...ing }: Row): Ingredient {
+  if (!ing.per) return ing;
+  return { ...ing, quantity: val(qty), serving_desc: withWeight(ing.serving_desc ?? "1 serving", val(weighs ?? "")) };
+}
 
 function fromRecipe(r?: Recipe): Draft {
   return {
@@ -31,8 +40,6 @@ function fromRecipe(r?: Recipe): Draft {
     notes: r?.notes ?? "",
   };
 }
-
-const unitLabel = (u: IngredientUnit, desc = "serving") => (u === "serving" ? `× ${desc}` : u);
 
 export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; onSave: (r: Partial<RecipeInput>) => Promise<void> }) {
   const storeKey = `recipe-draft-${initial?.id ?? "new"}`;
@@ -65,12 +72,13 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
     forget(); setTouched(false); setRestored(false); setD(fromRecipe(initial));
   }
 
-  function add(f: FoodInput) {
-    const unit = unitsFor(f.serving_desc)[0];
+  function add(f: Food | FoodInput) {
+    const unit = defaultUnit(servingSizes(f.serving_desc));
     change((c) => ({
       rows: [...c.rows, {
         id: Math.max(-1, ...c.rows.map((r) => r.id)) + 1,
         item: f.brand ? `${f.name} (${f.brand})` : f.name,
+        food_id: "id" in f ? f.id : undefined,
         serving_desc: f.serving_desc, unit, qty: unit === "serving" ? "1" : "",
         per: { calories: f.calories, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g, nutrients: allNutrients(f) },
       }],
@@ -78,7 +86,7 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
     setPicking(false);
   }
 
-  const ingredients: Ingredient[] = d.rows.map(({ id: _id, qty, ...ing }) => (ing.per ? { ...ing, quantity: val(qty) } : ing));
+  const ingredients: Ingredient[] = d.rows.map(toIngredient);
   const sizing = {
     servings: val(d.count),
     cooked_weight_g: val(d.cooked) || null,
@@ -91,9 +99,17 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
   const eachGrams = gramsPerServing(sizing);
 
   const missing = d.rows.find((r) => r.per && !val(r.qty));
+  const unweighed = d.rows.find((r) => asksWeight(r) && !val(r.weighs ?? ""));
+
+  function changeUnit(r: Row, to: Unit) {
+    // Keep the same portion when we can work it out; otherwise start blank
+    const same = convert(val(r.qty), r.unit ?? "serving", to, servingSizes(toIngredient(r).serving_desc ?? ""));
+    setRow(r.id, { unit: to, qty: same ? String(same) : "" });
+  }
   const problem = !d.name.trim() ? "Give it a name to save."
     : !d.rows.length ? "Add at least one ingredient."
     : missing ? `Enter an amount for ${missing.item}.`
+    : unweighed ? `Enter what one serving of ${unweighed.item} weighs.`
     : needsWeight ? "Enter the cooked weight and the serving size in grams."
     : servings <= 0 ? "Enter how many servings it makes." : "";
 
@@ -105,6 +121,12 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
         instructions: d.instructions, notes: d.notes,
       });
       forget();
+      // Remember serving weights on the foods themselves. The recipe is already saved, so a failure here is harmless.
+      for (const r of d.rows) {
+        if (r.food_id && val(r.weighs ?? "")) {
+          api(`/api/foods/${r.food_id}`, { method: "PUT", body: { serving_desc: toIngredient(r).serving_desc } }).catch(() => {});
+        }
+      }
     } catch (e: any) { setErr(e.message); setBusy(false); }
   }
 
@@ -134,18 +156,22 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
                     <div className="muted small">{fmt(r.per.calories)} kcal per {r.serving_desc} · <MacroLine m={r.per} /></div>
                   ) : null}
                 </div>
-                {r.per ? <span className="kcal">{val(r.qty) ? `${fmt(r.per.calories * ingredientServings({ ...r, quantity: val(r.qty) }))} kcal` : "–"}</span> : <span className="muted small">{r.amount} · no nutrition</span>}
+                {r.per ? <span className="kcal">{val(r.qty) ? `${fmt(r.per.calories * ingredientServings(toIngredient(r)))} kcal` : "–"}</span> : <span className="muted small">{r.amount} · no nutrition</span>}
                 <button type="button" className="icon-btn" aria-label={`Remove ${r.item}`}
                   onClick={() => change((c) => ({ rows: c.rows.filter((x) => x.id !== r.id) }))}>✕</button>
               </div>
               {r.per ? (
-                <div className="grid2">
-                  <input inputMode="decimal" aria-label={`Amount of ${r.item}`} placeholder="Amount" value={r.qty}
-                    onChange={(e) => setRow(r.id, { qty: e.target.value })} />
-                  <select aria-label={`Unit for ${r.item}`} value={r.unit} onChange={(e) => setRow(r.id, { unit: e.target.value as IngredientUnit })}>
-                    {unitsFor(r.serving_desc ?? "").map((u) => <option key={u} value={u}>{unitLabel(u, r.serving_desc)}</option>)}
-                  </select>
-                </div>
+                <>
+                  <div className="grid2">
+                    <input inputMode="decimal" aria-label={`Amount of ${r.item}`} placeholder="Amount" value={r.qty}
+                      onChange={(e) => setRow(r.id, { qty: e.target.value })} />
+                    <UnitSelect aria-label={`Unit for ${r.item}`} value={r.unit ?? "serving"} sizes={servingSizes(r.serving_desc ?? "")}
+                      serving={`× ${r.serving_desc}`} onChange={(u) => changeUnit(r, u)} />
+                  </div>
+                  {asksWeight(r) ? (
+                    <ServingWeight id={`weighs-${r.id}`} desc={r.serving_desc ?? "serving"} value={r.weighs ?? ""} onChange={(weighs) => setRow(r.id, { weighs })} />
+                  ) : null}
+                </>
               ) : null}
             </div>
           ))}

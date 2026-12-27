@@ -45,7 +45,7 @@ export default function FoodForm({ initial = {}, submitLabel, onSubmit }: Props)
         <div><label>Brand</label><input value={f.brand ?? ""} onChange={set("brand")} /></div>
         <div><label>Barcode</label><input inputMode="numeric" value={f.barcode ?? ""} onChange={set("barcode")} /></div>
       </div>
-      <div><label>Serving size (as printed)</label><input required value={f.serving_desc ?? ""} onChange={set("serving_desc")} placeholder="2/3 cup (55 g)" /></div>
+      <div><label>Serving size as printed (include the grams to log by weight)</label><input required value={f.serving_desc ?? ""} onChange={set("serving_desc")} placeholder="2/3 cup (55 g)" /></div>
       <div className="grid2">
         {fields.map(([k, label, unit]) => (
           <div key={k}>

@@ -1,35 +1,16 @@
 // Recipe maths, shared by the builder (live preview) and the server (what gets saved).
 import { roundNutrient, sumNutrients, type NutrientKey, type Nutrients } from "./nutrients";
 import { round, type Ingredient, type Macros } from "./types";
-
-export const G_PER_OZ = 28.3495;
-
-// Pulls the metric size out of a serving description: "2/3 cup (55 g)" → 55 g.
-export function servingSize(desc: string): { size: number; unit: "g" | "ml" } | null {
-  const m = [...desc.matchAll(/(\d+(?:\.\d+)?)\s*(grams?|g|ml)\b/gi)].pop();
-  const size = m ? Number(m[1]) : 0;
-  return m && size > 0 ? { size, unit: m[2].toLowerCase() === "ml" ? "ml" : "g" } : null;
-}
-
-export type IngredientUnit = "g" | "oz" | "ml" | "serving";
-
-export function unitsFor(serving_desc: string): IngredientUnit[] {
-  const s = servingSize(serving_desc);
-  return !s ? ["serving"] : s.unit === "ml" ? ["ml", "serving"] : ["g", "oz", "serving"];
-}
+import { servingSizes, toServings } from "./units";
 
 // How many label servings an ingredient amount is.
 export function ingredientServings(ing: Ingredient): number {
-  const qty = Number(ing.quantity) || 0;
-  if (!ing.unit || ing.unit === "serving") return qty;
-  const s = servingSize(ing.serving_desc ?? "");
-  if (!s) return 0;
-  return (ing.unit === "oz" ? qty * G_PER_OZ : qty) / s.size;
+  return toServings(Number(ing.quantity) || 0, ing.unit ?? "serving", servingSizes(ing.serving_desc ?? ""));
 }
 
 export function amountText(ing: Ingredient): string {
   const qty = round(Number(ing.quantity) || 0, 2);
-  return ing.unit === "serving" ? `${qty} × ${ing.serving_desc}` : `${qty} ${ing.unit}`;
+  return !ing.unit || ing.unit === "serving" ? `${qty} × ${ing.serving_desc}` : `${qty} ${ing.unit}`;
 }
 
 // Recipes built in the app carry nutrition on each ingredient. Ones Claude saves only have text.

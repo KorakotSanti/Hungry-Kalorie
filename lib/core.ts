@@ -253,6 +253,7 @@ export type LogInput = {
   day?: string;
   meal?: Meal;
   servings?: number;
+  amount?: string; // how the portion was entered, for display ("6 oz")
   food_id?: number;
   recipe_id?: number;
   // or log something one-off without saving it as a food:
@@ -291,6 +292,7 @@ export async function logEntry(input: LogInput): Promise<LogEntry> {
     protein_g: round(base.protein_g * servings),
     carbs_g: round(base.carbs_g * servings),
     fat_g: round(base.fat_g * servings),
+    amount: input.amount ? String(input.amount).slice(0, 40) : null,
     nutrients: sql.json(scaleNutrients(nutrients, servings)),
   };
   const [entry] = await sql<LogEntry[]>`INSERT INTO log_entries ${sql(row)} RETURNING *`;

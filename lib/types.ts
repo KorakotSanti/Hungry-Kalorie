@@ -1,5 +1,6 @@
 // Shared types + small helpers (safe to import in the browser too).
 import type { Nutrients } from "./nutrients";
+import type { Unit } from "./units";
 
 export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
 export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
@@ -28,7 +29,7 @@ export type Ingredient = {
   // Set when added in the recipe builder. `per` is a copy of the food's nutrition for one
   // `serving_desc`, so editing or deleting that food later doesn't change the recipe.
   quantity?: number;
-  unit?: "g" | "oz" | "ml" | "serving";
+  unit?: Unit;
   serving_desc?: string;
   per?: Macros & { nutrients: Nutrients };
 };
@@ -56,6 +57,7 @@ export type LogEntry = Macros & {
   recipe_id: number | null;
   name: string;
   servings: number;
+  amount: string | null; // what was typed, e.g. "6 oz"; null = plain servings
   nutrients: Nutrients | null; // totals for this entry; null = not recorded
   created_at: string;
 };

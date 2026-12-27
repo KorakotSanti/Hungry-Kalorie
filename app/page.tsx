@@ -127,7 +127,8 @@ function Today() {
                         <div className="grow">
                           <div className="ellipsis">{e.name}</div>
                           <MacroLine m={e} />
-                          {e.servings !== 1 && <span className="muted small"> · ×{fmt(e.servings, 2)}</span>}
+                          {e.amount ? <span className="muted small"> · {e.amount}</span>
+                            : e.servings !== 1 ? <span className="muted small"> · ×{fmt(e.servings, 2)}</span> : null}
                         </div>
                         <span className="kcal">{fmt(e.calories)}</span>
                         <button className="icon-btn" aria-label="Remove" onClick={() => remove(e)}>✕</button>

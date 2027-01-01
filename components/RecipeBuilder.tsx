@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, fmt } from "@/lib/api";
 import { allNutrients, sumNutrients } from "@/lib/nutrients";
-import { amountText, gramsPerServing, ingredientServings, perServing, recipeTotals, servingsOf } from "@/lib/recipe";
+import { dishWeight, gramsPerServing, ingredientServings, perServing, recipeTotals, servingsOf, uncookedWeight } from "@/lib/recipe";
 import { convert, defaultUnit, isWeight, parseAmount as val, servingSizes, withWeight, type Unit } from "@/lib/units";
 import type { Food, FoodInput, Ingredient, Recipe, RecipeInput } from "@/lib/types";
 import FoodPicker from "./FoodPicker";
@@ -20,7 +20,8 @@ type Draft = {
   instructions: string; notes: string;
 };
 
-const asksWeight = (r: Row) => isWeight(r.unit ?? "serving") && !servingSizes(r.serving_desc ?? "").g;
+const noGrams = (r: Row) => !!r.per && !servingSizes(r.serving_desc ?? "").g;
+const asksWeight = (r: Row) => noGrams(r) && isWeight(r.unit ?? "serving");
 
 // The row as it will be saved
 function toIngredient({ id: _id, qty, weighs, food_id: _food, ...ing }: Row): Ingredient {
@@ -91,8 +92,11 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
     servings: val(d.count),
     cooked_weight_g: val(d.cooked) || null,
     serving_g: d.mode === "weight" ? val(d.weight) || null : null,
+    ingredients,
   };
-  const needsWeight = d.mode === "weight" && !(sizing.cooked_weight_g && sizing.serving_g);
+  const dish = dishWeight(sizing);
+  const unknown = uncookedWeight(ingredients).missing;
+  const needsWeight = d.mode === "weight" && !(dish && sizing.serving_g);
   const servings = needsWeight ? 0 : servingsOf(sizing);
   const total = recipeTotals(ingredients);
   const each = perServing(total, servings);
@@ -110,14 +114,14 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
     : !d.rows.length ? "Add at least one ingredient."
     : missing ? `Enter an amount for ${missing.item}.`
     : unweighed ? `Enter what one serving of ${unweighed.item} weighs.`
-    : needsWeight ? "Enter the cooked weight and the serving size in grams."
+    : needsWeight ? !dish ? "Enter the cooked weight, or a weight for every ingredient." : "Enter the serving size in grams."
     : servings <= 0 ? "Enter how many servings it makes." : "";
 
   async function save() {
     setBusy(true); setErr("");
     try {
       await onSave({
-        name: d.name, ingredients, ...sizing, servings,
+        name: d.name, ...sizing, servings,
         instructions: d.instructions, notes: d.notes,
       });
       forget();
@@ -168,7 +172,7 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
                     <UnitSelect aria-label={`Unit for ${r.item}`} value={r.unit ?? "serving"} sizes={servingSizes(r.serving_desc ?? "")}
                       serving={`× ${r.serving_desc}`} onChange={(u) => changeUnit(r, u)} />
                   </div>
-                  {asksWeight(r) ? (
+                  {asksWeight(r) || (noGrams(r) && !sizing.cooked_weight_g) ? (
                     <ServingWeight id={`weighs-${r.id}`} desc={r.serving_desc ?? "serving"} value={r.weighs ?? ""} onChange={(weighs) => setRow(r.id, { weighs })} />
                   ) : null}
                 </>
@@ -184,6 +188,12 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
         <label htmlFor="r-cooked">Finished dish, in grams (without the pot)</label>
         <input id="r-cooked" inputMode="decimal" value={d.cooked} placeholder="Weigh it when it's done"
           onChange={(e) => { const cooked = e.target.value; change(() => ({ cooked })); }} />
+        {d.rows.length && !sizing.cooked_weight_g ? (
+          <div className="muted small" style={{ marginTop: 6 }}>
+            {dish ? `Using the uncooked weight, ${fmt(dish.grams)} g. Food changes weight as it cooks, so weighing the finished dish is more accurate.`
+              : `To log by weight without this, add an amount and weight for ${unknown.join(", ")}.`}
+          </div>
+        ) : null}
       </div>
 
       <h2>Serving size</h2>
@@ -196,14 +206,14 @@ export default function RecipeBuilder({ initial, onSave }: { initial?: Recipe; o
           <div>
             <label htmlFor="r-count">This recipe makes</label>
             <input id="r-count" inputMode="decimal" value={d.count} onChange={(e) => { const count = e.target.value; change(() => ({ count })); }} />
-            {eachGrams ? <div className="muted small" style={{ marginTop: 6 }}>{fmt(eachGrams)} g per serving</div> : null}
+            {eachGrams ? <div className="muted small" style={{ marginTop: 6 }}>{fmt(eachGrams)} g {dish?.cooked ? "" : "uncooked "}per serving</div> : null}
           </div>
         ) : (
           <div>
             <label htmlFor="r-weight">One serving is (g)</label>
             <input id="r-weight" inputMode="decimal" value={d.weight} onChange={(e) => { const weight = e.target.value; change(() => ({ weight })); }} />
             <div className="muted small" style={{ marginTop: 6 }}>
-              {needsWeight ? "Needs the cooked weight above." : `Makes ${fmt(servings, 1)} servings`}
+              {needsWeight ? dish ? "Enter a number above 0." : "Needs a cooked weight, or a weight for every ingredient." : `Makes ${fmt(servings, 1)} servings`}
             </div>
           </div>
         )}

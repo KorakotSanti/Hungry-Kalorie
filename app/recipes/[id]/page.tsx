@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, fmt } from "@/lib/api";
 import { allNutrients, sumNutrients } from "@/lib/nutrients";
-import { gramsPerServing, isBuilt } from "@/lib/recipe";
+import { dishWeight, gramsPerServing, isBuilt } from "@/lib/recipe";
 import type { Recipe } from "@/lib/types";
 import { NutriGrid } from "@/components/Nutrition";
 import NutrientTable from "@/components/NutrientTable";
@@ -26,6 +26,7 @@ export default function RecipeDetail({ params }: { params: Promise<{ id: string 
 
   if (!r) return <div className="muted">Loading…</div>;
   const grams = gramsPerServing(r);
+  const dish = dishWeight(r);
   return (
     <>
       <div className="row between">
@@ -34,7 +35,7 @@ export default function RecipeDetail({ params }: { params: Promise<{ id: string 
       </div>
       <div className="card stack">
         <div className="muted small">Per serving{grams ? ` (${fmt(grams)} g)` : ""} · makes {fmt(r.servings, 1)}
-          {r.cooked_weight_g ? ` · ${fmt(r.cooked_weight_g)} g cooked` : ""}
+          {dish ? ` · ${fmt(dish.grams)} g ${dish.cooked ? "cooked" : "uncooked"}` : ""}
         </div>
         <NutriGrid m={r} />
         <button className="link" aria-expanded={details} onClick={() => setDetails((v) => !v)}>{details ? "Hide full nutrition" : "Full nutrition"}</button>

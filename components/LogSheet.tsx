@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, fmt, mealForNow } from "@/lib/api";
-import { gramsPerServing } from "@/lib/recipe";
+import { dishWeight, gramsPerServing, uncookedWeight } from "@/lib/recipe";
 import { MEALS, type Food, type FoodInput, type Macros, type Meal, type Recipe } from "@/lib/types";
 import { convert, isWeight, parseAmount, servingSizes, toServings, withWeight, type ServingSizes, type Unit } from "@/lib/units";
 import { NutriGrid } from "./Nutrition";
@@ -11,13 +11,21 @@ import UnitSelect, { ServingWeight } from "./UnitSelect";
 
 export type Loggable =
   | { kind: "food"; id: number; name: string; brand?: string | null; serving_desc: string; macros: Macros }
-  | { kind: "recipe"; id: number; name: string; brand?: null; serving_desc: string; macros: Macros; grams?: number | null }
+  | { kind: "recipe"; id: number; name: string; brand?: null; serving_desc: string; macros: Macros; grams?: number | null; weightNote?: string }
   // A food we found (USDA) but haven't saved yet — saved to your library when you log it
   | { kind: "new-food"; food: FoodInput; name: string; brand?: string | null; serving_desc: string; macros: Macros };
 
 export function recipeLoggable(r: Recipe): Loggable {
   const grams = gramsPerServing(r);
-  return { kind: "recipe", id: r.id, name: r.name, serving_desc: grams ? `serving (${fmt(grams)} g)` : "1 serving", macros: r, grams };
+  const uncooked = !!grams && !dishWeight(r)?.cooked;
+  const { missing } = uncookedWeight(r.ingredients);
+  return {
+    kind: "recipe", id: r.id, name: r.name, macros: r, grams,
+    serving_desc: grams ? `serving (${fmt(grams)} g${uncooked ? " uncooked" : ""})` : "1 serving",
+    weightNote: uncooked ? "Grams here are the uncooked weight. If it's already cooked, log servings, or add the cooked weight to the recipe."
+      : grams || !missing.length ? undefined
+      : `To log this by weight, edit the recipe and add the cooked weight or a weight for ${missing.join(", ")}.`,
+  };
 }
 
 export const foodLoggable = (f: Food | FoodInput): Loggable => {
@@ -90,6 +98,7 @@ export default function LogSheet({
             <UnitSelect aria-label="Unit" value={unit} sizes={known} weight={!recipe || !!known.g} onChange={changeUnit}
               serving={recipe ? "servings" : `× ${item.serving_desc}`} />
           </div>
+          {recipe && item.weightNote ? <div className="muted small" style={{ marginTop: 6 }}>{item.weightNote}</div> : null}
           {askWeight ? <ServingWeight id="log-weighs" desc={item.serving_desc} value={weighs} onChange={setWeighs} /> : null}
         </div>
         <div>

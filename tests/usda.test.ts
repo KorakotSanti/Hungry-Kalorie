@@ -40,4 +40,5 @@ test("a USDA dish becomes one regular portion, vitamins included", () => {
   assert.equal(f.calories, 616); // 154 per 100 g
   assert.equal(f.nutrients!.vitamin_c_mg, 19.2);
   assert.equal(f.source_ref, "fdc:2708806");
+  assert.equal(dishToFood({ ...padThai, description: "Burrito, NFS" }).name, "Burrito"); // USDA for "not further specified"
 });

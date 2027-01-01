@@ -146,7 +146,7 @@ function genericToFood(f: any): FoodInput {
 
 // A dish or food as one regular portion, for eating out: "2 cups (400 g)".
 export function dishToFood(f: any): FoodInput {
-  const food = genericToFood(f);
+  const food = genericToFood({ ...f, description: f.description.replace(/,?\s*\bNFS\b/, "") });
   const p = regularPortion(f.foodMeasures, f.foodCategory);
   if (!p) return food;
   const by = p.grams / 100;

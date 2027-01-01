@@ -25,6 +25,8 @@ export const INSTRUCTIONS = `Hungry Kalorie is the user's personal calorie and m
 - Labels also list saturated fat, cholesterol, potassium, vitamins etc.: put those in the nutrients field, in the units given (convert % Daily Value if that is all that is printed). Leave out anything not shown; missing means unknown, not zero.
 - Never guess label values you can't read; ask instead.
 - For recipes: compute per-serving macros from the ingredients (use search_foods for real numbers where possible), then save_recipe with the source link.
+- Eating out: when the user describes a meal they couldn't weigh, estimate it by dish or by its main parts, log it with estimated: true, and say what you assumed. Restaurant portions are usually larger than home portions.
+- If they couldn't track a day at all, use mark_day with "untracked". Blank and untracked days are not zero-calorie days.
 - Before logging, use search_foods or list_recipes to find an existing item instead of creating duplicates.`;
 
 export function registerTools(server: any) {
@@ -32,7 +34,7 @@ export function registerTools(server: any) {
     "get_today_summary",
     {
       title: "Get daily summary",
-      description: "Calories and macros eaten on a day, the user's targets, what's remaining, totals for all other nutrients, and every log entry (with ids). The carb target is NET carbs (total carbs minus fiber), so compare it with net_carbs_g; `fiber_unknown` entries had no fiber value and count their total carbs. In `nutrients`, `items` is how many entries reported that nutrient; if it is lower than the number of entries, the total is a minimum.",
+      description: "Calories and macros eaten on a day, the user's targets, what's remaining, totals for all other nutrients, every log entry (with ids), and whether the day counts (`status`: counted, untracked, blank, or ask = looks incomplete). The carb target is NET carbs (total carbs minus fiber), so compare it with net_carbs_g; `fiber_unknown` entries had no fiber value and count their total carbs. In `nutrients`, `items` is how many entries reported that nutrient; if it is lower than the number of entries, the total is a minimum.",
       inputSchema: z.object({ date: date.optional() }),
       annotations: { readOnlyHint: true },
     },
@@ -142,12 +144,25 @@ export function registerTools(server: any) {
         date: date.optional(),
         food_id: z.number().int().optional(),
         recipe_id: z.number().int().optional(),
+        estimated: z.boolean().optional().describe("true when the amount or nutrition is a rough guess, e.g. a restaurant meal. The app labels it as an estimate."),
         custom: z
           .object({ name: z.string(), calories: z.number().min(0), protein_g: z.number().min(0), carbs_g: z.number().min(0), fat_g: z.number().min(0) })
           .optional(),
       }),
     },
     safe(async (a: any) => core.logEntry({ ...a, day: a.date })),
+  );
+
+  server.registerTool(
+    "mark_day",
+    {
+      title: "Mark a day",
+      description:
+        'Mark a day "untracked" (the user couldn\'t log it properly, so averages and the calorie plan skip it) or "complete" (everything was logged, even if the total is low). "clear" removes the mark.',
+      inputSchema: z.object({ date: date.optional(), mark: z.enum(["untracked", "complete", "clear"]) }),
+    },
+    safe(async ({ date, mark }: { date?: string; mark: "untracked" | "complete" | "clear" }) =>
+      core.setDayMark(date || core.today(), mark === "clear" ? null : mark)),
   );
 
   server.registerTool(

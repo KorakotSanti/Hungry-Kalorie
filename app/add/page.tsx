@@ -84,6 +84,7 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
 
       <h2>Other</h2>
       <div className="stack">
+        <Link href={`/eating-out?${new URLSearchParams({ ...(meal && { meal }), ...(date && { date }) })}`} className="btn btn-ghost btn-block">Eating out (rough estimate)</Link>
         {!quick ? (
           <button className="btn-ghost btn-block" onClick={() => setQuick(true)}>Quick add calories</button>
         ) : (

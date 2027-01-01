@@ -113,6 +113,11 @@ export async function ready(): Promise<Sql> {
           day  DATE PRIMARY KEY,
           mark TEXT NOT NULL              -- untracked | complete
         )`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS weigh_ins (
+          day DATE PRIMARY KEY,           -- one per day, the newest wins
+          kg  DOUBLE PRECISION NOT NULL
+        )`;
       // Entries logged before this existed: fill in what the food/recipe already knew.
       await sql`
         UPDATE log_entries l SET nutrients = jsonb_strip_nulls(jsonb_build_object(

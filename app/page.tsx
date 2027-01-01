@@ -131,6 +131,7 @@ function Today() {
             </div>
           </div>
 
+          <Link href="/plan" className="card small row between" style={{ marginTop: 10, padding: "10px 14px" }}><span>Calorie plan and weigh-ins</span><span aria-hidden="true">›</span></Link>
           <DayMarker data={data} isToday={day === localToday()} onMark={mark} />
 
           <div className="card" style={{ marginTop: 10, padding: details ? 14 : "4px 14px" }}>

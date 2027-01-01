@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import type { Food } from "@/lib/types";
 import FoodForm from "@/components/FoodForm";
-import LogSheet from "@/components/LogSheet";
+import LogScreen from "@/components/LogScreen";
 
 export default function EditFood({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -35,7 +35,7 @@ export default function EditFood({ params }: { params: Promise<{ id: string }> }
       />
       <button className="btn-danger btn-block" style={{ marginTop: 10 }} onClick={remove}>Delete food</button>
       {logging && (
-        <LogSheet
+        <LogScreen
           item={{ kind: "food", id: food.id, name: food.name, brand: food.brand, serving_desc: food.serving_desc, macros: food }}
           onClose={() => setLogging(false)}
         />

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { api, fmt } from "@/lib/api";
 import type { Food, Meal, Recipe } from "@/lib/types";
 import AddTabs, { Scanner, type AddMode } from "@/components/AddTabs";
-import LogSheet, { foodLoggable, recipeLoggable, type Loggable } from "@/components/LogSheet";
+import LogScreen, { foodLoggable, recipeLoggable, type Loggable } from "@/components/LogScreen";
 import { MacroLine } from "@/components/Nutrition";
 import UsdaSearch from "@/components/UsdaSearch";
 
@@ -103,7 +103,7 @@ export default function Add({ searchParams }: { searchParams: Promise<{ meal?: M
       </>
       )}
 
-      {pick && <LogSheet item={pick} day={date} defaultMeal={meal} onClose={() => setPick(null)} />}
+      {pick && <LogScreen item={pick} day={date} defaultMeal={meal} onClose={() => setPick(null)} />}
     </>
   );
 }

@@ -8,7 +8,7 @@ import { dishWeight, gramsPerServing, isBuilt } from "@/lib/recipe";
 import type { Recipe } from "@/lib/types";
 import { NutriGrid } from "@/components/Nutrition";
 import NutrientTable from "@/components/NutrientTable";
-import LogSheet, { recipeLoggable } from "@/components/LogSheet";
+import LogScreen, { recipeLoggable } from "@/components/LogScreen";
 
 export default function RecipeDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -61,7 +61,7 @@ export default function RecipeDetail({ params }: { params: Promise<{ id: string 
       <button className="btn-danger btn-block" style={{ marginTop: 16 }} onClick={remove}>Delete recipe</button>
 
       {logging && (
-        <LogSheet item={recipeLoggable(r)} onClose={() => setLogging(false)} />
+        <LogScreen item={recipeLoggable(r)} onClose={() => setLogging(false)} />
       )}
     </>
   );

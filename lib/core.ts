@@ -1,11 +1,12 @@
 // The app's "brain": every action lives here once.
 // The phone UI calls these through /api/* routes; Claude calls them through MCP tools.
 import { ready } from "./db";
+import { dayStatus, type DayMark } from "./days";
 import { dayTotals, readTargets } from "./macros";
 import { allNutrients, cleanNutrients, EXTRA_NUTRIENTS, scaleNutrients, sumNutrients, type Nutrients } from "./nutrients";
 import { amountText, dishWeight, isBuilt, perServing, recipeTotals, servingsOf, uncookedWeight } from "./recipe";
 import { correctQuery } from "./spelling";
-import { usdaByBarcode, usdaByRef, usdaGenericSearch } from "./usda";
+import { usdaByBarcode, usdaByRef, usdaDishSearch, usdaGenericSearch } from "./usda";
 import {
   MEALS, normalizeBarcode, round, todayIn,
   type Day, type Food, type FoodInput, type Ingredient, type LogEntry, type Macros, type Meal, type Recipe, type RecipeInput, type Targets,
@@ -153,6 +154,17 @@ export async function searchGeneric(q: string, exact = false): Promise<GenericSe
   return { foods: await usdaGenericSearch(fixed), corrected: fixed === typed.toLowerCase() || exact ? null : fixed };
 }
 
+// For eating out: dishes and basic foods. Searches what you typed, and fixes typos only if that finds nothing.
+export async function searchDishes(q: string): Promise<GenericSearch> {
+  const typed = q.trim();
+  if (!typed) return { foods: [], corrected: null };
+  const foods = await usdaDishSearch(typed);
+  const fixed = correctQuery(typed);
+  if (foods.length || fixed === typed.toLowerCase()) return { foods, corrected: null };
+  const better = await usdaDishSearch(fixed);
+  return { foods: better, corrected: better.length ? fixed : null };
+}
+
 // USDA foods saved before vitamins and minerals were tracked get them on their next use.
 // Never blocks logging: if USDA is down we just try again next time.
 async function fillNutrients(f: Food): Promise<Food> {
@@ -262,13 +274,16 @@ export type LogInput = {
   recipe_id?: number;
   // or log something one-off without saving it as a food:
   custom?: Partial<Macros> & { name: string; nutrients?: Nutrients };
+  estimated?: boolean;
 };
 
-export async function logEntry(input: LogInput): Promise<LogEntry> {
+const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+async function entryRow(input: LogInput) {
   const sql = await ready();
   const servings = Math.max(num(input.servings, 1), 0);
   const meal: Meal = MEALS.includes(input.meal as Meal) ? (input.meal as Meal) : "snack";
-  const day = input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day) ? input.day : today();
+  const day = isDay(input.day) ? input.day : today();
 
   let name: string, base: Macros, food_id: number | null = null, recipe_id: number | null = null;
   let nutrients: Nutrients;
@@ -290,7 +305,7 @@ export async function logEntry(input: LogInput): Promise<LogEntry> {
     throw new Error("Provide food_id, recipe_id, or custom");
   }
 
-  const row = {
+  return {
     day, meal, food_id, recipe_id, name, servings,
     calories: round(base.calories * servings),
     protein_g: round(base.protein_g * servings),
@@ -298,9 +313,50 @@ export async function logEntry(input: LogInput): Promise<LogEntry> {
     fat_g: round(base.fat_g * servings),
     amount: input.amount ? String(input.amount).slice(0, 40) : null,
     nutrients: sql.json(scaleNutrients(nutrients, servings)),
+    estimated: !!input.estimated,
   };
+}
+
+export async function logEntry(input: LogInput): Promise<LogEntry> {
+  const sql = await ready();
+  const row = await entryRow(input);
   const [entry] = await sql<LogEntry[]>`INSERT INTO log_entries ${sql(row)} RETURNING *`;
   return entry;
+}
+
+export type MealItem = Pick<LogInput, "food_id" | "recipe_id" | "custom" | "amount"> & { servings: number; food?: FoodInput };
+
+// USDA foods have no barcode, so match on where they came from instead of adding a copy every time.
+async function keepFood(f: FoodInput): Promise<number> {
+  const sql = await ready();
+  const [have] = f.source_ref
+    ? await sql<{ id: number }[]>`SELECT id FROM foods WHERE source_ref = ${f.source_ref} AND serving_desc = ${f.serving_desc} ORDER BY id LIMIT 1`
+    : [];
+  return have?.id ?? (await saveFood(f)).id;
+}
+
+// Eating out: several rough items at once. Every item is checked before anything is logged,
+// and they're saved in one statement, so a failed save never leaves half a meal behind.
+export async function logMeal({ day, meal, items }: { day?: string; meal: Meal; items: MealItem[] }): Promise<LogEntry[]> {
+  const sql = await ready();
+  if (!items?.length) throw new Error("Add something to the meal first");
+  const rows = [];
+  for (const { food, ...item } of items) {
+    if (!(Number(item.servings) > 0)) throw new Error("Every item needs an amount");
+    rows.push(await entryRow({ ...item, ...(food ? { food_id: await keepFood(food) } : {}), day, meal, estimated: true }));
+  }
+  return sql<LogEntry[]>`INSERT INTO log_entries ${sql(rows)} RETURNING *`;
+}
+
+// Mark a day as not tracked (skipped by averages and the plan) or complete (counted even if low).
+export async function setDayMark(day: string, mark: DayMark) {
+  const sql = await ready();
+  if (!isDay(day)) throw new Error("Not a valid date");
+  if (mark === null) await sql`DELETE FROM day_marks WHERE day = ${day}`;
+  else if (mark === "untracked" || mark === "complete") {
+    await sql`INSERT INTO day_marks (day, mark) VALUES (${day}, ${mark}) ON CONFLICT (day) DO UPDATE SET mark = EXCLUDED.mark`;
+  } else throw new Error("A day can be untracked, complete, or null to clear it");
+  return { day, mark };
 }
 
 export async function deleteEntry(id: number) {
@@ -311,7 +367,9 @@ export async function deleteEntry(id: number) {
 export async function getDay(day = today()): Promise<Day> {
   const sql = await ready();
   const entries = await sql<LogEntry[]>`
-    SELECT * FROM log_entries WHERE day = ${day} ORDER BY created_at`;
+    SELECT * FROM log_entries WHERE day = ${day} ORDER BY created_at, id`;
+  const [marked] = await sql<{ mark: DayMark }[]>`SELECT mark FROM day_marks WHERE day = ${day}`;
+  const mark = marked?.mark ?? null;
   const { totals, fiber_unknown } = dayTotals(entries);
   const targets = await getTargets();
   return {
@@ -325,6 +383,9 @@ export async function getDay(day = today()): Promise<Day> {
       calories: round(targets.calories - totals.calories, 0), protein_g: round(targets.protein_g - totals.protein_g),
       net_carbs_g: round(targets.net_carbs_g - totals.net_carbs_g), fat_g: round(targets.fat_g - totals.fat_g),
     },
+    estimated_kcal: round(entries.reduce((sum, e) => sum + (e.estimated ? e.calories : 0), 0), 0),
+    mark,
+    status: dayStatus({ mark, kcal: totals.calories, entries: entries.length, target: targets.calories }),
   };
 }
 

@@ -107,6 +107,12 @@ export async function ready(): Promise<Sql> {
           ADD COLUMN IF NOT EXISTS serving_g DOUBLE PRECISION`;
       await sql`ALTER TABLE log_entries ADD COLUMN IF NOT EXISTS nutrients JSONB`;
       await sql`ALTER TABLE log_entries ADD COLUMN IF NOT EXISTS amount TEXT`; // "6 oz"
+      await sql`ALTER TABLE log_entries ADD COLUMN IF NOT EXISTS estimated BOOLEAN NOT NULL DEFAULT false`; // eating out
+      await sql`
+        CREATE TABLE IF NOT EXISTS day_marks (
+          day  DATE PRIMARY KEY,
+          mark TEXT NOT NULL              -- untracked | complete
+        )`;
       // Entries logged before this existed: fill in what the food/recipe already knew.
       await sql`
         UPDATE log_entries l SET nutrients = jsonb_strip_nulls(jsonb_build_object(

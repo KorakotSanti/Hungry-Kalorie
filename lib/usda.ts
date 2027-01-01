@@ -2,8 +2,9 @@
 // Branded foods come from manufacturers (one record per barcode), which is why
 // we don't get the "15 versions of the same yogurt" problem.
 // Free key: https://fdc.nal.usda.gov/api-key-signup  (DEMO_KEY works for testing)
-import { EXTRA_NUTRIENTS, roundNutrient, type Nutrients } from "./nutrients";
-import { nameRank } from "./spelling";
+import { EXTRA_NUTRIENTS, roundNutrient, scaleNutrients, type Nutrients } from "./nutrients";
+import { regularPortion } from "./portions";
+import { matchesQuery, nameRank } from "./spelling";
 import { normalizeBarcode, round, type FoodInput } from "./types";
 
 const BASE = "https://api.nal.usda.gov/fdc/v1";
@@ -14,7 +15,9 @@ const N = { kcal: "208", protein: "203", fat: "204", carbs: "205", fiber: "291",
 
 async function get(path: string, params: Record<string, string>) {
   const qs = new URLSearchParams({ ...params, api_key: key() });
-  const res = await fetch(`${BASE}${path}?${qs}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  const call = () => fetch(`${BASE}${path}?${qs}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  let res = await call();
+  if (res.status === 400 || res.status >= 500) res = await call(); // USDA sometimes rejects a good request once
   if (!res.ok) throw new Error(`USDA ${res.status}`);
   return res.json();
 }
@@ -139,6 +142,38 @@ function genericToFood(f: any): FoodInput {
     source: "usda" as const,
     source_ref: `fdc:${f.fdcId}`,
   };
+}
+
+// A dish or food as one regular portion, for eating out: "2 cups (400 g)".
+export function dishToFood(f: any): FoodInput {
+  const food = genericToFood({ ...f, description: f.description.replace(/,?\s*\bNFS\b/, "") });
+  const p = regularPortion(f.foodMeasures, f.foodCategory);
+  if (!p) return food;
+  const by = p.grams / 100;
+  const opt = (v: number | null | undefined) => (v === null || v === undefined ? null : round(v * by));
+  return {
+    ...food,
+    serving_desc: `${p.label} (${round(p.grams)} g)`,
+    calories: round(food.calories * by), protein_g: round(food.protein_g * by),
+    carbs_g: round(food.carbs_g * by), fat_g: round(food.fat_g * by),
+    fiber_g: opt(food.fiber_g), sugar_g: opt(food.sugar_g), sodium_mg: opt(food.sodium_mg),
+    nutrients: scaleNutrients(food.nutrients ?? {}, by),
+  };
+}
+
+// Prepared dishes ("pad thai") plus basic foods, for meals you can't weigh. Only real matches.
+export async function usdaDishSearch(query: string): Promise<FoodInput[]> {
+  const data = await get("/foods/search", { query, dataType: "Survey (FNDDS),Foundation,SR Legacy", pageSize: "100" });
+  return (data.foods ?? [])
+    .filter((f: any) => matchesQuery(query, `${f.description} ${f.additionalDescriptions ?? ""}`))
+    .map((f: any) => ({
+      f,
+      // You eat out of a kitchen: dishes first, raw ingredients last
+      rank: nameRank(query, f.description) + (/\braw\b/i.test(f.description) ? 3 : 0) - (/survey/i.test(f.dataType) ? 1 : 0),
+    }))
+    .sort((a: any, b: any) => a.rank - b.rank)
+    .slice(0, 15)
+    .map((x: any) => dishToFood(x.f));
 }
 
 // Re-reads a USDA food we saved earlier (source_ref "fdc:123"), to fill in newer fields.

@@ -1,5 +1,6 @@
 // Shared types + small helpers (safe to import in the browser too).
 import type { Nutrients, NutrientTotals } from "./nutrients";
+import type { DayMark, DayStatus } from "./days";
 import type { Unit } from "./units";
 
 export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
@@ -59,6 +60,7 @@ export type LogEntry = Macros & {
   servings: number;
   amount: string | null; // what was typed, e.g. "6 oz"; null = plain servings
   nutrients: Nutrients | null; // totals for this entry; null = not recorded
+  estimated: boolean; // a rough guess, e.g. eating out
   created_at: string;
 };
 
@@ -76,6 +78,9 @@ export type Day = {
   nutrients: NutrientTotals;
   targets: Targets;
   remaining: Targets;
+  estimated_kcal: number; // part of the total that came from estimates
+  mark: DayMark;
+  status: DayStatus;
 };
 
 // "0 12345 67890 5" and "0012345678905" are the same product (UPC-A vs EAN-13 vs GTIN-14).

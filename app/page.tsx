@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api, fmt, localToday, shiftDay } from "@/lib/api";
 import { MEALS, type Day, type LogEntry } from "@/lib/types";
+import type { DayMark } from "@/lib/days";
 import { MacroLine } from "@/components/Nutrition";
 import NutrientTable from "@/components/NutrientTable";
 
@@ -32,6 +33,36 @@ function Bar({ label, v, t, color }: { label: string; v: number; t: number; colo
     <div className="macro">
       <div className="row between"><span>{label}</span><span className="muted">{fmt(v)} / {fmt(t)} g</span></div>
       <div className="bar"><div style={{ width: `${Math.min(100, t ? (v / t) * 100 : 0)}%`, background: color }} /></div>
+    </div>
+  );
+}
+
+// Days you couldn't track shouldn't look like days you barely ate.
+function DayMarker({ data, isToday, onMark }: { data: Day; isToday: boolean; onMark: (m: DayMark) => void }) {
+  if (data.status === "untracked") {
+    return (
+      <div className="notice good small row between" style={{ marginTop: 10 }}>
+        <span>Not tracked. Averages and your plan skip this day.</span>
+        <button className="link" onClick={() => onMark(null)}>Undo</button>
+      </div>
+    );
+  }
+  if (data.status === "ask" && !isToday) {
+    return (
+      <div className="notice small" style={{ marginTop: 10 }}>
+        <div>This day looks low. Did you log everything?</div>
+        <div className="row" style={{ gap: 18 }}>
+          <button className="link" onClick={() => onMark("complete")}>Yes, count it</button>
+          <button className="link" onClick={() => onMark("untracked")}>No, skip this day</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div style={{ marginTop: 4, textAlign: "right" }}>
+      {data.mark === "complete"
+        ? <button className="link" onClick={() => onMark(null)}>Marked complete · Undo</button>
+        : <button className="link" onClick={() => onMark("untracked")}>Mark as not tracked</button>}
     </div>
   );
 }
@@ -65,6 +96,11 @@ function Today() {
   }, [day]);
   useEffect(load, [load]);
 
+  async function mark(m: DayMark) {
+    try { await api("/api/day", { method: "PUT", body: { day, mark: m } }); load(); }
+    catch (e: any) { setErr(e.message); }
+  }
+
   async function remove(e: LogEntry) {
     if (!confirm(`Remove ${e.name}?`)) return;
     await api(`/api/log/${e.id}`, { method: "DELETE" });
@@ -87,12 +123,15 @@ function Today() {
             <div className="grow">
               <div className="muted small" style={{ marginBottom: 8 }}>
                 {fmt(data.totals.calories)} eaten · {fmt(data.targets.calories)} goal
+                {data.estimated_kcal ? <div>{fmt(data.estimated_kcal)} kcal is estimated</div> : null}
               </div>
               <Bar label="Protein" v={data.totals.protein_g} t={data.targets.protein_g} color="var(--protein)" />
               <Bar label="Net carbs" v={data.totals.net_carbs_g} t={data.targets.net_carbs_g} color="var(--carbs)" />
               <Bar label="Fat" v={data.totals.fat_g} t={data.targets.fat_g} color="var(--fat)" />
             </div>
           </div>
+
+          <DayMarker data={data} isToday={day === localToday()} onMark={mark} />
 
           <div className="card" style={{ marginTop: 10, padding: details ? 14 : "4px 14px" }}>
             <button className="link btn-block" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
@@ -124,6 +163,7 @@ function Today() {
                       <div className="item" key={e.id}>
                         <div className="grow">
                           <div className="ellipsis">{e.name}</div>
+                          {e.estimated ? <><span className="pill">estimate</span>{" "}</> : null}
                           <MacroLine m={e} />
                           {e.amount ? <span className="muted small"> · {e.amount}</span>
                             : e.servings !== 1 ? <span className="muted small"> · ×{fmt(e.servings, 2)}</span> : null}

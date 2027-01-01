@@ -27,9 +27,10 @@ export default function Settings() {
           <div className="grid2">
             <div><label>Calories</label><input inputMode="numeric" value={t.calories} onChange={set("calories")} /></div>
             <div><label>Protein g</label><input inputMode="numeric" value={t.protein_g} onChange={set("protein_g")} /></div>
-            <div><label>Carbs g</label><input inputMode="numeric" value={t.carbs_g} onChange={set("carbs_g")} /></div>
+            <div><label>Net carbs g</label><input inputMode="numeric" value={t.net_carbs_g} onChange={set("net_carbs_g")} /></div>
             <div><label>Fat g</label><input inputMode="numeric" value={t.fat_g} onChange={set("fat_g")} /></div>
           </div>
+          <div className="muted small">Net carbs are total carbs minus fiber.</div>
           <button className="btn-block">{saved ? "Saved ✓" : "Save targets"}</button>
         </form>
       )}

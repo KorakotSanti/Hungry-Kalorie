@@ -1,5 +1,5 @@
 // Shared types + small helpers (safe to import in the browser too).
-import type { Nutrients } from "./nutrients";
+import type { Nutrients, NutrientTotals } from "./nutrients";
 import type { Unit } from "./units";
 
 export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
@@ -62,8 +62,21 @@ export type LogEntry = Macros & {
   created_at: string;
 };
 
-export type Targets = Macros;
-export const DEFAULT_TARGETS: Targets = { calories: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 };
+export type Targets = { calories: number; protein_g: number; net_carbs_g: number; fat_g: number };
+export const DEFAULT_TARGETS: Targets = { calories: 2000, protein_g: 150, net_carbs_g: 200, fat_g: 65 };
+
+export type DayTotals = Macros & { net_carbs_g: number };
+
+// One day of the diary, as /api/day returns it.
+export type Day = {
+  day: string;
+  entries: LogEntry[];
+  totals: DayTotals;
+  fiber_unknown: number; // entries with carbs but no fiber value, so their net carbs may be too high
+  nutrients: NutrientTotals;
+  targets: Targets;
+  remaining: Targets;
+};
 
 // "0 12345 67890 5" and "0012345678905" are the same product (UPC-A vs EAN-13 vs GTIN-14).
 export function normalizeBarcode(code: string): string {

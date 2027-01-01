@@ -1,4 +1,4 @@
-// Unit dropdown shared by the log sheet and the recipe builder.
+// Unit dropdown shared by the log screen and the recipe builder.
 import { VOLUME_UNITS, WEIGHT_UNITS, type ServingSizes, type Unit } from "@/lib/units";
 
 export default function UnitSelect({ value, sizes, serving, weight = true, onChange, ...rest }: {

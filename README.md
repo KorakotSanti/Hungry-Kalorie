@@ -86,6 +86,8 @@ Things to try in Claude:
 - **Add food:** the **+** in the middle of the bottom bar. Search or scan a barcode; it logs to the day you're viewing.
 - **Full nutrition:** on Today, tap *Full nutrition* for every nutrient on the day you're viewing.
 - **Build a recipe:** Recipes → *+ New*. Weigh ingredients in as you cook, weigh the finished dish, then set the number of servings or the grams per serving. No cooked weight? The app uses the uncooked weight of the ingredients instead, and says so. You can log it by servings or by grams.
+- **See a food before you log it:** picking a food opens a full-screen summary: where its energy comes from, what it adds to your goals, highlighted nutrients, and the full list. Tap a heading to open or close it.
+- **Net carbs:** your carb goal counts net carbs (total carbs minus fiber). Foods still store total carbs, as printed on the label.
 - **Typos are fine** in USDA searches ("brocolli" finds broccoli).
 
 ### Day-to-day commands

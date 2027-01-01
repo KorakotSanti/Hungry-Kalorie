@@ -1,13 +1,14 @@
 // The app's "brain": every action lives here once.
 // The phone UI calls these through /api/* routes; Claude calls them through MCP tools.
 import { ready } from "./db";
+import { dayTotals, readTargets } from "./macros";
 import { allNutrients, cleanNutrients, EXTRA_NUTRIENTS, scaleNutrients, sumNutrients, type Nutrients } from "./nutrients";
 import { amountText, dishWeight, isBuilt, perServing, recipeTotals, servingsOf, uncookedWeight } from "./recipe";
 import { correctQuery } from "./spelling";
 import { usdaByBarcode, usdaByRef, usdaGenericSearch } from "./usda";
 import {
-  DEFAULT_TARGETS, MEALS, normalizeBarcode, round, todayIn,
-  type Food, type FoodInput, type Ingredient, type LogEntry, type Macros, type Meal, type Recipe, type RecipeInput, type Targets,
+  MEALS, normalizeBarcode, round, todayIn,
+  type Day, type Food, type FoodInput, type Ingredient, type LogEntry, type Macros, type Meal, type Recipe, type RecipeInput, type Targets,
 } from "./types";
 
 export const TZ = () => process.env.APP_TIMEZONE || "America/Los_Angeles";
@@ -307,29 +308,23 @@ export async function deleteEntry(id: number) {
   await sql`DELETE FROM log_entries WHERE id = ${id}`;
 }
 
-export async function getDay(day = today()) {
+export async function getDay(day = today()): Promise<Day> {
   const sql = await ready();
   const entries = await sql<LogEntry[]>`
     SELECT * FROM log_entries WHERE day = ${day} ORDER BY created_at`;
-  const totals = entries.reduce(
-    (t, e) => ({
-      calories: t.calories + e.calories, protein_g: t.protein_g + e.protein_g,
-      carbs_g: t.carbs_g + e.carbs_g, fat_g: t.fat_g + e.fat_g,
-    }),
-    { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
-  );
+  const { totals, fiber_unknown } = dayTotals(entries);
   const targets = await getTargets();
-  const r = (m: Macros): Macros => ({ calories: round(m.calories, 0), protein_g: round(m.protein_g), carbs_g: round(m.carbs_g), fat_g: round(m.fat_g) });
   return {
     day,
     entries,
-    totals: r(totals),
+    totals,
+    fiber_unknown,
     nutrients: sumNutrients(entries.map((e) => e.nutrients)),
     targets,
-    remaining: r({
-      calories: targets.calories - totals.calories, protein_g: targets.protein_g - totals.protein_g,
-      carbs_g: targets.carbs_g - totals.carbs_g, fat_g: targets.fat_g - totals.fat_g,
-    }),
+    remaining: {
+      calories: round(targets.calories - totals.calories, 0), protein_g: round(targets.protein_g - totals.protein_g),
+      net_carbs_g: round(targets.net_carbs_g - totals.net_carbs_g), fat_g: round(targets.fat_g - totals.fat_g),
+    },
   };
 }
 
@@ -338,13 +333,13 @@ export async function getDay(day = today()) {
 export async function getTargets(): Promise<Targets> {
   const sql = await ready();
   const [row] = await sql<{ value: Targets }[]>`SELECT value FROM settings WHERE key = 'targets'`;
-  return { ...DEFAULT_TARGETS, ...(row?.value ?? {}) };
+  return readTargets(row?.value);
 }
 
 export async function setTargets(t: Partial<Targets>): Promise<Targets> {
   const sql = await ready();
   const merged = { ...(await getTargets()) };
-  for (const k of ["calories", "protein_g", "carbs_g", "fat_g"] as const) {
+  for (const k of ["calories", "protein_g", "net_carbs_g", "fat_g"] as const) {
     if (t[k] !== undefined && !isNaN(Number(t[k]))) merged[k] = Number(t[k]);
   }
   await sql`

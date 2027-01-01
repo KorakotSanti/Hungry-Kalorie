@@ -54,6 +54,9 @@ export const NUTRIENT_GROUPS = ["Carbs", "Fats", "Minerals", "Vitamins"] as cons
 const OWN_COLUMN = new Set<string>(["fiber_g", "sugar_g", "sodium_mg"]);
 export const EXTRA_NUTRIENTS = NUTRIENT_DEFS.filter((n) => !OWN_COLUMN.has(n.key));
 
+// The ones shown up front when you log something.
+export const HIGHLIGHTS: NutrientKey[] = ["fiber_g", "vitamin_c_mg", "iron_mg", "calcium_mg", "vitamin_a_mcg", "potassium_mg"];
+
 // Small amounts matter here (copper is ~0.1 mg), so keep 3 decimals.
 export const roundNutrient = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -70,7 +73,7 @@ export function cleanNutrients(input: unknown, defs: readonly NutrientDef[] = NU
   return out;
 }
 
-type HasNutrients = { nutrients?: Nutrients | null; fiber_g?: number | null; sugar_g?: number | null; sodium_mg?: number | null };
+export type HasNutrients = { nutrients?: Nutrients | null; fiber_g?: number | null; sugar_g?: number | null; sodium_mg?: number | null };
 
 // All known nutrients of a food or recipe, wherever they're stored.
 export function allNutrients(x: HasNutrients): Nutrients {

@@ -20,6 +20,7 @@ const nutrientsInput = (defs: readonly NutrientDef[], d: string) =>
 
 export const INSTRUCTIONS = `Hungry Kalorie is the user's personal calorie and macro tracker.
 - Nutrition values in this app are always PER SERVING, exactly as a Nutrition Facts label shows.
+- carbs_g is always TOTAL carbs when saving or logging. The daily carb goal is net carbs (total minus fiber), which the app works out itself.
 - When the user sends a photo of a Nutrition Facts label: read it carefully, call get_pending_barcodes to see which barcode they just scanned (usually the most recent), then call save_food with that barcode. Read the barcode digits from the photo if they're visible. Report back what you saved so the user can double-check.
 - Labels also list saturated fat, cholesterol, potassium, vitamins etc.: put those in the nutrients field, in the units given (convert % Daily Value if that is all that is printed). Leave out anything not shown; missing means unknown, not zero.
 - Never guess label values you can't read; ask instead.
@@ -31,7 +32,7 @@ export function registerTools(server: any) {
     "get_today_summary",
     {
       title: "Get daily summary",
-      description: "Calories and macros eaten on a day, the user's targets, what's remaining, totals for all other nutrients, and every log entry (with ids). In `nutrients`, `items` is how many entries reported that nutrient; if it is lower than the number of entries, the total is a minimum.",
+      description: "Calories and macros eaten on a day, the user's targets, what's remaining, totals for all other nutrients, and every log entry (with ids). The carb target is NET carbs (total carbs minus fiber), so compare it with net_carbs_g; `fiber_unknown` entries had no fiber value and count their total carbs. In `nutrients`, `items` is how many entries reported that nutrient; if it is lower than the number of entries, the total is a minimum.",
       inputSchema: z.object({ date: date.optional() }),
       annotations: { readOnlyHint: true },
     },

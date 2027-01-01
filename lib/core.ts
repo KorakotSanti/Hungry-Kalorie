@@ -5,7 +5,7 @@ import { dayTotals, readTargets } from "./macros";
 import { allNutrients, cleanNutrients, EXTRA_NUTRIENTS, scaleNutrients, sumNutrients, type Nutrients } from "./nutrients";
 import { amountText, dishWeight, isBuilt, perServing, recipeTotals, servingsOf, uncookedWeight } from "./recipe";
 import { correctQuery } from "./spelling";
-import { usdaByBarcode, usdaByRef, usdaGenericSearch } from "./usda";
+import { usdaByBarcode, usdaByRef, usdaDishSearch, usdaGenericSearch } from "./usda";
 import {
   MEALS, normalizeBarcode, round, todayIn,
   type Day, type Food, type FoodInput, type Ingredient, type LogEntry, type Macros, type Meal, type Recipe, type RecipeInput, type Targets,
@@ -151,6 +151,17 @@ export async function searchGeneric(q: string, exact = false): Promise<GenericSe
   if (!typed) return { foods: [], corrected: null };
   const fixed = exact ? typed : correctQuery(typed);
   return { foods: await usdaGenericSearch(fixed), corrected: fixed === typed.toLowerCase() || exact ? null : fixed };
+}
+
+// For eating out: dishes and basic foods. Searches what you typed, and fixes typos only if that finds nothing.
+export async function searchDishes(q: string): Promise<GenericSearch> {
+  const typed = q.trim();
+  if (!typed) return { foods: [], corrected: null };
+  const foods = await usdaDishSearch(typed);
+  const fixed = correctQuery(typed);
+  if (foods.length || fixed === typed.toLowerCase()) return { foods, corrected: null };
+  const better = await usdaDishSearch(fixed);
+  return { foods: better, corrected: better.length ? fixed : null };
 }
 
 // USDA foods saved before vitamins and minerals were tracked get them on their next use.

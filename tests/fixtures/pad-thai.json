@@ -1,0 +1,99 @@
+{
+ "fdcId": 2708806,
+ "description": "Pad Thai with chicken",
+ "additionalDescriptions": "turkey and other poultry",
+ "dataType": "Survey (FNDDS)",
+ "foodCategory": "Fried rice and lo/chow mein",
+ "foodMeasures": [
+  {
+   "disseminationText": "1 cup",
+   "gramWeight": 200,
+   "rank": 1
+  },
+  {
+   "disseminationText": "Quantity not specified",
+   "gramWeight": 200,
+   "rank": 2
+  }
+ ],
+ "foodNutrients": [
+  {
+   "nutrientNumber": "203",
+   "nutrientName": "Protein",
+   "unitName": "G",
+   "value": 8.13
+  },
+  {
+   "nutrientNumber": "204",
+   "nutrientName": "Total lipid (fat)",
+   "unitName": "G",
+   "value": 7.5
+  },
+  {
+   "nutrientNumber": "205",
+   "nutrientName": "Carbohydrate, by difference",
+   "unitName": "G",
+   "value": 14.36
+  },
+  {
+   "nutrientNumber": "208",
+   "nutrientName": "Energy",
+   "unitName": "KCAL",
+   "value": 154
+  },
+  {
+   "nutrientNumber": "269",
+   "nutrientName": "Total Sugars",
+   "unitName": "G",
+   "value": 4.06
+  },
+  {
+   "nutrientNumber": "291",
+   "nutrientName": "Fiber, total dietary",
+   "unitName": "G",
+   "value": 1.2
+  },
+  {
+   "nutrientNumber": "301",
+   "nutrientName": "Calcium, Ca",
+   "unitName": "MG",
+   "value": 21
+  },
+  {
+   "nutrientNumber": "303",
+   "nutrientName": "Iron, Fe",
+   "unitName": "MG",
+   "value": 0.68
+  },
+  {
+   "nutrientNumber": "306",
+   "nutrientName": "Potassium, K",
+   "unitName": "MG",
+   "value": 152
+  },
+  {
+   "nutrientNumber": "307",
+   "nutrientName": "Sodium, Na",
+   "unitName": "MG",
+   "value": 384
+  },
+  {
+   "nutrientNumber": "320",
+   "nutrientName": "Vitamin A, RAE",
+   "unitName": "UG",
+   "value": 18
+  },
+  {
+   "nutrientNumber": "401",
+   "nutrientName": "Vitamin C, total ascorbic acid",
+   "unitName": "MG",
+   "value": 4.8
+  },
+  {
+   "nutrientNumber": "606",
+   "nutrientName": "Fatty acids, total saturated",
+   "unitName": "G",
+   "value": 1.303
+  }
+ ]
+}

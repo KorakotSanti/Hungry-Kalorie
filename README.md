@@ -89,7 +89,8 @@ Things to try in Claude:
 - **See a food before you log it:** picking a food opens a full-screen summary: where its energy comes from, what it adds to your goals, highlighted nutrients, and the full list. Tap a heading to open or close it.
 - **Net carbs:** your carb goal counts net carbs (total carbs minus fiber). Foods still store total carbs, as printed on the label.
 - **Eating out:** + → *Eating out*. Search for the dish, add its main parts, or type in calories from a menu, then pick small, regular or large. It's saved as an estimate and labeled that way. Or describe the meal to Claude.
-- **Days you couldn't track:** tap *Mark as not tracked* on that day. Averages skip it, and skip blank days too.
+- **Days you couldn't track:** tap *Mark as not tracked* on that day. Averages and the plan skip it, and skip blank days too.
+- **Plan:** Today → *Calorie plan and weigh-ins*. Enter your details, goal weight and a deficit (or a date) to get a daily calorie goal and an estimated finish. Your targets only change when you tap *Use these targets*. After about a month of logs and weigh-ins, it offers a maintenance number based on your own results.
 - **Typos are fine** in USDA searches ("brocolli" finds broccoli).
 
 ### Day-to-day commands
@@ -132,6 +133,7 @@ To change something on the mini PC: edit the code, then `docker compose up -d --
 | `tests/` | `npm test` checks the maths. `npm run test:db` checks saving and loading, using a separate test database. |
 | `lib/mcp-tools.ts` | **The AI part.** Defines the tools Claude can use. Read the descriptions: they're the "prompt" Claude sees, and changing them changes Claude's behavior. |
 | `app/api/mcp/route.ts` | The MCP endpoint + secret check. |
+| `lib/plan.ts` | The plan maths: maintenance calories, the projection, and learning from your results. |
 | `lib/usda.ts` | Talks to USDA and converts its data into "per serving" numbers like the label. |
 | `lib/db.ts` | Database connection + table definitions. |
 | `Dockerfile`, `docker-compose.yml` | How the app and database run on your mini PC. |

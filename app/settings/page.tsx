@@ -35,6 +35,10 @@ export default function Settings() {
         </form>
       )}
 
+      <div className="list" style={{ marginTop: 10 }}>
+        <Link className="item" href="/plan"><span className="grow">Work them out from a goal weight</span><span className="muted">›</span></Link>
+      </div>
+
       <h2>Food database</h2>
       <div className="list">
         <Link className="item" href="/foods/new"><span className="grow">Add a new food</span><span className="muted">›</span></Link>

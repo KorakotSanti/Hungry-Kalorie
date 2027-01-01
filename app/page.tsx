@@ -4,12 +4,9 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api, fmt, localToday, shiftDay } from "@/lib/api";
-import { MEALS, type LogEntry, type Macros } from "@/lib/types";
-import type { NutrientTotals } from "@/lib/nutrients";
+import { MEALS, type Day, type LogEntry } from "@/lib/types";
 import { MacroLine } from "@/components/Nutrition";
 import NutrientTable from "@/components/NutrientTable";
-
-type Day = { day: string; entries: LogEntry[]; totals: Macros; nutrients: NutrientTotals; targets: Macros; remaining: Macros };
 
 function Ring({ value, target }: { value: number; target: number }) {
   const r = 52, c = 2 * Math.PI * r;
@@ -92,7 +89,7 @@ function Today() {
                 {fmt(data.totals.calories)} eaten · {fmt(data.targets.calories)} goal
               </div>
               <Bar label="Protein" v={data.totals.protein_g} t={data.targets.protein_g} color="var(--protein)" />
-              <Bar label="Carbs" v={data.totals.carbs_g} t={data.targets.carbs_g} color="var(--carbs)" />
+              <Bar label="Net carbs" v={data.totals.net_carbs_g} t={data.targets.net_carbs_g} color="var(--carbs)" />
               <Bar label="Fat" v={data.totals.fat_g} t={data.targets.fat_g} color="var(--fat)" />
             </div>
           </div>
@@ -106,6 +103,7 @@ function Today() {
                 <NutrientTable macros={data.totals} targets={data.targets} nutrients={data.nutrients} items={data.entries.length} />
                 <p className="muted small" style={{ marginBottom: 0 }}>
                   % DV is the FDA daily value for adults. “2 of 5 items” means only those foods listed that nutrient, so the real total may be higher.
+                  {data.fiber_unknown ? ` Net carbs may be lower than shown: ${data.fiber_unknown} ${data.fiber_unknown === 1 ? "item doesn't" : "items don't"} list fiber.` : ""}
                 </p>
               </>
             ) : null}

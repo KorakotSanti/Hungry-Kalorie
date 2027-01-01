@@ -2,7 +2,7 @@
 // The phone UI calls these through /api/* routes; Claude calls them through MCP tools.
 import { ready } from "./db";
 import { allNutrients, cleanNutrients, EXTRA_NUTRIENTS, scaleNutrients, sumNutrients, type Nutrients } from "./nutrients";
-import { amountText, isBuilt, perServing, recipeTotals, servingsOf } from "./recipe";
+import { amountText, dishWeight, isBuilt, perServing, recipeTotals, servingsOf, uncookedWeight } from "./recipe";
 import { correctQuery } from "./spelling";
 import { usdaByBarcode, usdaByRef, usdaGenericSearch } from "./usda";
 import {
@@ -190,8 +190,11 @@ function cleanRecipe(input: Partial<RecipeInput>): RecipeInput {
   const ingredients = (input.ingredients ?? []).map(cleanIngredient);
   const cooked_weight_g = posOrNull(input.cooked_weight_g);
   const serving_g = posOrNull(input.serving_g);
-  if (serving_g && !cooked_weight_g) throw new Error("Enter the cooked weight to use a serving size in grams");
-  const servings = servingsOf({ servings: Math.max(num(input.servings, 1), 0.1), cooked_weight_g, serving_g });
+  if (serving_g && !dishWeight({ servings: 1, cooked_weight_g, ingredients })) {
+    const { missing } = uncookedWeight(ingredients);
+    throw new Error(`${missing.length ? `Add a weight for ${missing.join(", ")}, or enter` : "Enter"} the cooked weight, to use a serving size in grams`);
+  }
+  const servings = servingsOf({ servings: Math.max(num(input.servings, 1), 0.1), cooked_weight_g, serving_g, ingredients });
 
   // Built in the app: work the numbers out from the ingredients. Otherwise trust what was sent.
   const n = isBuilt(ingredients)

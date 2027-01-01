@@ -43,7 +43,7 @@ export type RecipeInput = Macros & {
   notes?: string | null;
   fiber_g?: number | null;
   nutrients?: Nutrients | null; // per serving
-  cooked_weight_g?: number | null; // weight of the whole finished dish
+  cooked_weight_g?: number | null; // weight of the whole finished dish; null = use the uncooked ingredients
   serving_g?: number | null; // set when serving size is chosen by weight ("100 g each")
 };
 

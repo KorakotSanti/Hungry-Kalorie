@@ -112,7 +112,7 @@ export function registerTools(server: any) {
         fat_g: n("per serving"),
         fiber_g: n("per serving").optional(),
         nutrients: nutrientsInput(NUTRIENT_DEFS.filter((x) => x.key !== "fiber_g"), "Other nutrients per serving, if known"),
-        cooked_weight_g: z.number().positive().optional().describe("Weight of the whole finished dish in grams, if known. Lets the user log by weight."),
+        cooked_weight_g: z.number().positive().optional().describe("Weight of the whole finished dish in grams, if known. Lets the user log by weight. Recipes built in the app fall back to the uncooked ingredient weight."),
       }),
     },
     safe(async (a: any) => core.saveRecipe(a)),

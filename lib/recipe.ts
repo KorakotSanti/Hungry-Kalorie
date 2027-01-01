@@ -16,17 +16,44 @@ export function amountText(ing: Ingredient): string {
 // Recipes built in the app carry nutrition on each ingredient. Ones Claude saves only have text.
 export const isBuilt = (ingredients: Ingredient[]) => ingredients.some((i) => i.per);
 
-export type RecipeSizing = { servings: number; cooked_weight_g?: number | null; serving_g?: number | null };
+// What an ingredient amount weighs, or null if we can't tell ("2 tbsp" with no grams).
+export function ingredientGrams(ing: Ingredient): number | null {
+  const each = servingSizes(ing.serving_desc ?? "").g;
+  const servings = ing.per ? ingredientServings(ing) : 0;
+  return each && servings > 0 ? each * servings : null;
+}
+
+// Everything that went in the pot, before cooking. One unknown weight = no total,
+// because a partial total would make every portion look bigger than it is.
+export function uncookedWeight(ingredients: Ingredient[]): { grams: number | null; missing: string[] } {
+  const weights = ingredients.map(ingredientGrams);
+  const missing = ingredients.filter((_, i) => weights[i] === null).map((i) => i.item);
+  const total = weights.reduce<number>((sum, w) => sum + (w ?? 0), 0);
+  return { grams: missing.length || !total ? null : round(total), missing };
+}
+
+export type RecipeSizing = {
+  servings: number; cooked_weight_g?: number | null; serving_g?: number | null; ingredients?: Ingredient[];
+};
+
+// Weight of the whole dish: cooked if you weighed it, otherwise the uncooked ingredients.
+export function dishWeight(r: RecipeSizing): { grams: number; cooked: boolean } | null {
+  if (r.cooked_weight_g) return { grams: r.cooked_weight_g, cooked: true };
+  const { grams } = uncookedWeight(r.ingredients ?? []);
+  return grams ? { grams, cooked: false } : null;
+}
 
 // "100 g is one serving" of an 850 g pot = 8.5 servings. Otherwise it's the number you typed.
 export function servingsOf(r: RecipeSizing): number {
-  return r.serving_g && r.cooked_weight_g ? r.cooked_weight_g / r.serving_g : r.servings;
+  const dish = r.serving_g ? dishWeight(r) : null;
+  return dish && r.serving_g ? dish.grams / r.serving_g : r.servings;
 }
 
-// Weight of one serving, when the cooked weight is known.
+// Weight of one serving, when the weight of the dish is known.
 export function gramsPerServing(r: RecipeSizing): number | null {
   if (r.serving_g) return r.serving_g;
-  return r.cooked_weight_g && r.servings > 0 ? r.cooked_weight_g / r.servings : null;
+  const dish = dishWeight(r);
+  return dish && r.servings > 0 ? dish.grams / r.servings : null;
 }
 
 export type Nutrition = Macros & { nutrients: Nutrients };

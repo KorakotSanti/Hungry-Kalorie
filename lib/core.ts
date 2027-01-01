@@ -5,6 +5,7 @@ import { dayStatus, type DayMark } from "./days";
 import { dayTotals, readTargets } from "./macros";
 import { allNutrients, cleanNutrients, EXTRA_NUTRIENTS, scaleNutrients, sumNutrients, type Nutrients } from "./nutrients";
 import { amountText, dishWeight, isBuilt, perServing, recipeTotals, servingsOf, uncookedWeight } from "./recipe";
+import { ACTIVITY, learnedMaintenance, type SavedPlan } from "./plan";
 import { correctQuery } from "./spelling";
 import { usdaByBarcode, usdaByRef, usdaDishSearch, usdaGenericSearch } from "./usda";
 import {
@@ -407,4 +408,88 @@ export async function setTargets(t: Partial<Targets>): Promise<Targets> {
     INSERT INTO settings (key, value) VALUES ('targets', ${sql.json(merged)})
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   return merged;
+}
+
+// ---------- Calorie plan ----------
+
+export type WeighIn = { day: string; kg: number };
+
+export async function listWeighIns(): Promise<WeighIn[]> {
+  const sql = await ready();
+  return [...await sql<WeighIn[]>`SELECT day, kg FROM weigh_ins ORDER BY day`].map(({ day, kg }) => ({ day, kg }));
+}
+
+export async function saveWeighIn(day: string, weight: number): Promise<WeighIn> {
+  const sql = await ready();
+  const kg = Number(weight);
+  if (!isDay(day)) throw new Error("Not a valid date");
+  if (!(kg >= 20 && kg <= 500)) throw new Error("That weight doesn't look right");
+  await sql`INSERT INTO weigh_ins (day, kg) VALUES (${day}, ${kg}) ON CONFLICT (day) DO UPDATE SET kg = EXCLUDED.kg`;
+  return { day, kg };
+}
+
+export async function deleteWeighIn(day: string) {
+  const sql = await ready();
+  if (!isDay(day)) throw new Error("Not a valid date");
+  await sql`DELETE FROM weigh_ins WHERE day = ${day}`;
+}
+
+const daysAgo = (n: number) => {
+  const d = new Date(`${today()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+};
+
+// Finished days that say something true about how much you eat (see lib/days.ts). Today isn't over, so it's left out.
+async function countedDays(back: number): Promise<{ day: string; kcal: number; estimated: number }[]> {
+  const sql = await ready();
+  const { calories: target } = await getTargets();
+  const rows = await sql<{ day: string; kcal: number; estimated: number; entries: number; mark: DayMark }[]>`
+    SELECT COALESCE(l.day, m.day) AS day, COALESCE(l.kcal, 0) AS kcal, COALESCE(l.estimated, 0) AS estimated,
+      COALESCE(l.entries, 0) AS entries, m.mark
+    FROM (
+      SELECT day, SUM(calories) AS kcal, SUM(calories) FILTER (WHERE estimated) AS estimated, COUNT(*)::int AS entries
+      FROM log_entries GROUP BY day
+    ) l FULL JOIN day_marks m ON m.day = l.day
+    WHERE COALESCE(l.day, m.day) >= ${daysAgo(back)} AND COALESCE(l.day, m.day) < ${today()}
+    ORDER BY 1`;
+  return rows.filter((r) => dayStatus({ ...r, target }) === "counted").map(({ day, kcal, estimated }) => ({ day, kcal, estimated }));
+}
+
+export async function getPlan() {
+  const sql = await ready();
+  const [row] = await sql<{ value: SavedPlan }[]>`SELECT value FROM settings WHERE key = 'plan'`;
+  const weighIns = await listWeighIns();
+  const days = await countedDays(28);
+  const week = days.filter((d) => d.day >= daysAgo(7));
+  return {
+    plan: row?.value ?? null,
+    weighIns,
+    learned: learnedMaintenance(days, weighIns.filter((w) => w.day >= daysAgo(28))),
+    last7: {
+      average: week.length ? round(week.reduce((s, d) => s + d.kcal, 0) / week.length, 0) : null,
+      counted: week.length,
+      estimated_kcal: round(week.reduce((s, d) => s + d.estimated, 0), 0),
+    },
+    targets: await getTargets(),
+  };
+}
+
+export async function savePlan(p: SavedPlan): Promise<SavedPlan> {
+  const sql = await ready();
+  const { sex, activity } = p.profile ?? {};
+  const age = num(p.profile?.age), height_cm = num(p.profile?.height_cm), goal_kg = num(p.goal_kg);
+  if (!["male", "female"].includes(sex)) throw new Error("Choose male or female, which the formula needs");
+  if (!(age >= 18 && age <= 120)) throw new Error("Enter an age of 18 or over. The formula is for adults.");
+  if (!(height_cm >= 100 && height_cm <= 250)) throw new Error("That height doesn't look right");
+  if (!Object.hasOwn(ACTIVITY, activity)) throw new Error("Choose how active you are");
+  if (!(goal_kg >= 20 && goal_kg <= 500)) throw new Error("That goal weight doesn't look right");
+  const plan: SavedPlan = {
+    profile: { sex, age, height_cm, activity }, goal_kg,
+    deficit: Math.max(0, num(p.deficit)), adjust: num(p.adjust), units: p.units === "metric" ? "metric" : "us",
+  };
+  await sql`
+    INSERT INTO settings (key, value) VALUES ('plan', ${sql.json(plan)})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  return plan;
 }
